@@ -6,6 +6,8 @@
 *.ini text eol=crlf
 *.uproject text eol=crlf
 *.md text eol=lf
+*.sh text eol=lf
+*.js text eol=lf
 
 # Unreal assets (LF-DEV-004)
 *.uasset filter=lfs diff=lfs merge=lfs -text
