@@ -4,6 +4,17 @@
 
 - 仕様書（正本）: [`docs/LOST_FLOOR_ゲーム仕様書_ver3_レビュー反映.xlsx`](docs/LOST_FLOOR_ゲーム仕様書_ver3_レビュー反映.xlsx)
 - 仕様書（検索用テキスト版）: [`docs/spec/LOST_FLOOR_spec_ver3.md`](docs/spec/LOST_FLOOR_spec_ver3.md)
+  - xlsx を更新したら `bash tools/spec/regen_spec.sh` で再生成する（Git Bash / Node.js）
+
+### 設計資料（docs/design）
+
+| 資料 | 内容 |
+|---|---|
+| [01_着工前ゲート決定書](docs/design/01_着工前ゲート決定書.md) | LF-PLN-013 の6項目の確定、座標規約・寸法・データ形式 |
+| [02_技術設計書](docs/design/02_技術設計書.md) | クラス構成、構造変更トランザクション、検証パイプライン、グラフ、デバッグ |
+| [03_初期パズル詳細設計](docs/design/03_初期パズル詳細設計.md) | A01P01 の配置・接続口・電力ノード・期待状態表（テストの正解） |
+| [04_Phase1_実装計画](docs/design/04_Phase1_実装計画.md) | タスク T01〜T15、受入テスト対応表、テストマップ |
+| [05_仕様確認事項](docs/design/05_仕様確認事項.md) | 仕様の不足・曖昧点と暫定決定（レビュー待ち） |
 
 ## 開発環境
 
@@ -49,7 +60,8 @@ Content/                アセット（LF-DEV-002）
   Data/                 Data Asset・Data Table・String Table
   Developer/            個人の作業用（本編から参照しない）
   ThirdPerson/ Input/ LevelPrototyping/   UE5.7 三人称テンプレート由来（試作用。順次Core等へ移行）
-docs/                   仕様書
+docs/                   仕様書・設計資料
+tools/                  補助スクリプト（仕様書テキスト化など）
 ```
 
 ## 命名規約（LF-DEV-003）
@@ -64,6 +76,7 @@ docs/                   仕様書
 | Material / Instance | `M_` / `MI_` | `MI_Wall_Metal` |
 | Texture | `T_` | `T_Wall_Metal_D` |
 | Animation Blueprint | `ABP_` | `ABP_Player` |
+| Level | `Lvl_` | `Lvl_Test_Core4`, `Lvl_A01_Maintenance` |
 | Behavior Tree | `BT_` | `BT_Auditor` |
 | Sound | `S_` | `S_Shaft_Move` |
 
@@ -75,7 +88,7 @@ C++クラスは構造システムを `Floor` 接頭辞（`AFloorStructureManager
 | Phase | 内容 | 状態 |
 |---|---|---|
 | 準備 | プロジェクト作成・Git/LFS・フォルダ/命名規約・コアクラス骨組み | ✅ 完了 |
-| 着工前ゲート | 固定上書き・初期パズル電力状態・論理寸法などの確定（LF-PLN-013） | ⬜ |
+| 着工前ゲート | 固定上書き・初期パズル電力状態・論理寸法などの確定（LF-PLN-013） | ✅ 完了（仕様確認事項はレビュー待ち） |
 | Phase 1 | 技術検証: 接続判定・到達性・トランザクション・占有確認（4モジュールのコア試作） | ⬜ |
 | Phase 2 | プレイヤー基本操作・構造マップ/端末プレビューUI | ⬜ |
 | Phase 3 | 縦切り: MAINTENANCE区画を導入〜クリアまで + ユーザーテスト | ⬜ |

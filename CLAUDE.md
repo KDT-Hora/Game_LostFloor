@@ -31,3 +31,10 @@ Blueprintの読み込み確認:
 - `Source/LostFloor/Structure/` 構造システム（Manager / Module / ConnectorComponent / LayoutData / FloorTypes）
 - テンプレート由来のクラス `ALostFloorCharacter` 等は `TP_ThirdPerson` からリネーム済み。`Config/DefaultEngine.ini` の `[CoreRedirects]` で旧名を解決しているので、該当BPを再保存するまで消さない。
 - Contentフォルダ構成と命名接頭辞は README.md 参照（LF-DEV-002 / LF-DEV-003）。
+
+## 設計資料（実装前に必ず読む）
+- `docs/design/01_着工前ゲート決定書.md` 座標規約（+X=東, +Y=北, 1スロット400cm）・データ形式の決定
+- `docs/design/02_技術設計書.md` クラス構成・トランザクション・検証順序
+- `docs/design/03_初期パズル詳細設計.md` 期待状態表 S0〜S5（自動テストの正解）
+- `docs/design/04_Phase1_実装計画.md` タスク T01〜T15。タスクごとにビルド→テスト→push
+- `docs/design/05_仕様確認事項.md` 仕様と違う判断をしたら追記する
