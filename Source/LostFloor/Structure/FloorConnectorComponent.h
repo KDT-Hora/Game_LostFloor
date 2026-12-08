@@ -8,6 +8,8 @@
 #include "Structure/FloorTypes.h"
 #include "FloorConnectorComponent.generated.h"
 
+struct FFloorConnectorDesc;
+
 /**
  * モジュールの通路接続口。ローカルTransformで位置を持ち、Forward(X+)を外向き法線とする。
  * 位置はセル境界面上の開口下端中央に置く（決定書 §6）。例: 1セルの東接続口 = (200,0,0), Yaw 0。
@@ -44,6 +46,9 @@ public:
 	 * 物理接続候補か判定する (LF-CON-001〜003)。
 	 * 位置一致・法線が向き合う・高さ差・種別/寸法一致を確認する。
 	 */
+	/** グラフ構築用の記述子を作る（ModuleId は所有 AFloorModule から取得） */
+	FFloorConnectorDesc MakeDesc(bool bPassable = true) const;
+
 	UFUNCTION(BlueprintPure, Category = "Connector")
 	bool IsPhysicallyCompatibleWith(const UFloorConnectorComponent* Other, float PositionTolerance = 10.f, float HeightTolerance = 10.f) const;
 };
