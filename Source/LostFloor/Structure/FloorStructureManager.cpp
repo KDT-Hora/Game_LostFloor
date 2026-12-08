@@ -1,0 +1,197 @@
+// LOST FLOOR - 構造管理マネージャ
+
+#include "Structure/FloorStructureManager.h"
+#include "Structure/FloorModule.h"
+#include "Structure/FloorLayoutData.h"
+#include "EngineUtils.h"
+
+DEFINE_LOG_CATEGORY(LogFloorStructure);
+
+AFloorStructureManager::AFloorStructureManager()
+{
+	PrimaryActorTick.bCanEverTick = false;
+}
+
+void AFloorStructureManager::BeginPlay()
+{
+	Super::BeginPlay();
+	RegisterModules();
+	ValidateModules();
+}
+
+void AFloorStructureManager::RegisterModules()
+{
+	Modules.Reset();
+	for (TActorIterator<AFloorModule> It(GetWorld()); It; ++It)
+	{
+		AFloorModule* Module = *It;
+		if (Module->ModuleId.IsNone())
+		{
+			continue; // ValidateModules で報告する
+		}
+		if (!Modules.Contains(Module->ModuleId))
+		{
+			Modules.Add(Module->ModuleId, Module);
+		}
+	}
+	UE_LOG(LogFloorStructure, Log, TEXT("Registered %d floor modules."), Modules.Num());
+}
+
+int32 AFloorStructureManager::ValidateModules() const
+{
+	int32 ErrorCount = 0;
+	TMap<FName, const AFloorModule*> Seen;
+
+	for (TActorIterator<AFloorModule> It(GetWorld()); It; ++It)
+	{
+		const AFloorModule* Module = *It;
+		if (Module->ModuleId.IsNone())
+		{
+			UE_LOG(LogFloorStructure, Error, TEXT("[Validate] Module has no ModuleId: %s"), *Module->GetName());
+			++ErrorCount;
+			continue;
+		}
+		if (const AFloorModule* const* Existing = Seen.Find(Module->ModuleId))
+		{
+			UE_LOG(LogFloorStructure, Error, TEXT("[Validate] Duplicate ModuleId '%s': %s / %s"),
+				*Module->ModuleId.ToString(), *(*Existing)->GetName(), *Module->GetName());
+			++ErrorCount;
+			continue;
+		}
+		Seen.Add(Module->ModuleId, Module);
+	}
+	return ErrorCount;
+}
+
+AFloorModule* AFloorStructureManager::FindModule(FName ModuleId) const
+{
+	const TObjectPtr<AFloorModule>* Found = Modules.Find(ModuleId);
+	return Found ? Found->Get() : nullptr;
+}
+
+FVector AFloorStructureManager::SlotToWorld(const FIntVector& Slot) const
+{
+	return GridOrigin + FVector(Slot.X * HorizontalSlotSize, Slot.Y * HorizontalSlotSize, Slot.Z * VerticalSlotPitch);
+}
+
+FFloorValidationResult AFloorStructureManager::PreviewLayout(const UFloorLayoutData* Layout) const
+{
+	FFloorValidationResult Out;
+
+	if (bStructureChanging)
+	{
+		Out.Reasons.Add(EFloorRejectReason::AlreadyMoving);
+		return Out;
+	}
+	if (!Layout)
+	{
+		Out.Reasons.Add(EFloorRejectReason::InvalidData);
+		return Out;
+	}
+
+	// 最終配置（固定中モジュールは現在位置で上書き, LF-LAY-010 / LF-LAY-013）
+	TMap<FIntVector, FName> FinalSlots;
+	auto Occupy = [&](const FIntVector& Slot, FName Id)
+	{
+		if (const FName* Other = FinalSlots.Find(Slot))
+		{
+			Out.Reasons.AddUnique(EFloorRejectReason::FinalPlacementOverlap);
+			Out.OffendingModules.AddUnique(*Other);
+			Out.OffendingModules.AddUnique(Id);
+		}
+		else
+		{
+			FinalSlots.Add(Slot, Id);
+		}
+	};
+
+	for (const FFloorModulePlacement& Placement : Layout->Placements)
+	{
+		const AFloorModule* Module = FindModule(Placement.ModuleId);
+		if (!Module || !Module->bIsMovable)
+		{
+			Out.Reasons.AddUnique(EFloorRejectReason::InvalidData);
+			Out.OffendingModules.AddUnique(Placement.ModuleId);
+			continue;
+		}
+
+		if (IsAnchored(Placement.ModuleId))
+		{
+			const FVector Local = (Module->GetActorLocation() - GridOrigin);
+			const FIntVector CurrentSlot(
+				FMath::RoundToInt(Local.X / HorizontalSlotSize),
+				FMath::RoundToInt(Local.Y / HorizontalSlotSize),
+				FMath::RoundToInt(Local.Z / VerticalSlotPitch));
+			Occupy(CurrentSlot, Placement.ModuleId);
+			continue;
+		}
+
+		if (Module->AllowedSlots.Num() > 0 && !Module->AllowedSlots.Contains(Placement.TargetSlot))
+		{
+			Out.Reasons.AddUnique(EFloorRejectReason::InvalidData);
+			Out.OffendingModules.AddUnique(Placement.ModuleId);
+			continue;
+		}
+		Occupy(Placement.TargetSlot, Placement.ModuleId);
+	}
+
+	// TODO(Phase1): 占有確認 / 掃引領域 / 接続グラフ / 到達性 / 電力ロック判定
+	Out.Result = Out.Reasons.Num() == 0 ? EFloorPreviewResult::Executable : EFloorPreviewResult::NotExecutable;
+	return Out;
+}
+
+FFloorValidationResult AFloorStructureManager::RequestApplyLayout(const UFloorLayoutData* Layout)
+{
+	FFloorValidationResult Result = PreviewLayout(Layout);
+	if (!Result.IsExecutable())
+	{
+		UE_LOG(LogFloorStructure, Warning, TEXT("Layout '%s' rejected (%d reasons)."),
+			Layout ? *Layout->LayoutId.ToString() : TEXT("None"), Result.Reasons.Num());
+		return Result;
+	}
+
+	bStructureChanging = true;
+
+	// TODO(Phase1): MovePhase順の補間移動・Actor追従・失敗時ロールバック (LF-MOD-009/010, LF-LAY-008)
+	for (const FFloorModulePlacement& Placement : Layout->Placements)
+	{
+		if (IsAnchored(Placement.ModuleId))
+		{
+			continue;
+		}
+		if (AFloorModule* Module = FindModule(Placement.ModuleId))
+		{
+			const FRotator Rotation(0.f, Placement.TargetYawSteps * 90.f, 0.f);
+			Module->SetActorLocationAndRotation(SlotToWorld(Placement.TargetSlot), Rotation);
+		}
+	}
+
+	bStructureChanging = false;
+	UE_LOG(LogFloorStructure, Log, TEXT("Layout '%s' applied."), *Layout->LayoutId.ToString());
+	OnLayoutApplied.Broadcast(Layout);
+	return Result;
+}
+
+bool AFloorStructureManager::AnchorModule(FName ModuleId)
+{
+	const AFloorModule* Module = FindModule(ModuleId);
+	if (!Module || !Module->bIsMovable || !Module->bHasAnchorPoint || Module->bIsLarge)
+	{
+		return false;
+	}
+	if (AnchoredModules.Contains(ModuleId))
+	{
+		return true;
+	}
+	if (AnchoredModules.Num() >= MaxAnchorCount)
+	{
+		return false; // LF-TST-007
+	}
+	AnchoredModules.Add(ModuleId);
+	return true;
+}
+
+bool AFloorStructureManager::ReleaseAnchor(FName ModuleId)
+{
+	return AnchoredModules.Remove(ModuleId) > 0;
+}

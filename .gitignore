@@ -1,0 +1,46 @@
+# ---- Unreal Engine generated ----
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/*
+!Build/*/
+Build/*/**
+!Build/**/*.ico
+.vs/
+.vscode/
+.idea/
+
+# Plugins build output
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
+
+# Visual Studio / Rider
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+*.user
+*.slnx
+*.code-workspace
+
+# Compiled
+*.obj
+*.pdb
+*.ilk
+*.exe
+*.dll
+*.lib
+*.exp
+
+# OS / misc
+Thumbs.db
+desktop.ini
+.DS_Store
+*.tmp
+~$*
+
+# Claude Code local settings
+.claude/settings.local.json

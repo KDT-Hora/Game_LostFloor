@@ -1,0 +1,96 @@
+// LOST FLOOR - 構造管理マネージャ
+// 参照仕様: LF-TEC-002 / 07_構造パターン / 08_構造固定 / 23_移動安全・占有
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Structure/FloorTypes.h"
+#include "FloorStructureManager.generated.h"
+
+class AFloorModule;
+class UFloorLayoutData;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFloorLayoutApplied, const UFloorLayoutData*, Layout);
+
+/**
+ * 構造変更の唯一の窓口 (LF-TEC-002)。パズル区画ごとに1つ配置する。
+ * Phase 1 で実装予定: 接続グラフ / 到達性 / トランザクション / 占有確認 / 掃引検証。
+ */
+UCLASS(Blueprintable)
+class LOSTFLOOR_API AFloorStructureManager : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AFloorStructureManager();
+
+	/** 水平スロット寸法 cm（ブロックアウト用仮値, A-01） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Grid")
+	float HorizontalSlotSize = 400.f;
+
+	/** 垂直ピッチ cm（ブロックアウト用仮値, A-01） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Grid")
+	float VerticalSlotPitch = 450.f;
+
+	/** スロット座標の原点 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Grid")
+	FVector GridOrigin = FVector::ZeroVector;
+
+	/** この区画で選択できるLayout (LF-LAY-004) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure")
+	TArray<TObjectPtr<UFloorLayoutData>> AvailableLayouts;
+
+	/** 同時固定数の上限（初期1, 強化で2, LF-ANC-004） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Anchor", meta = (ClampMin = "1", ClampMax = "2"))
+	int32 MaxAnchorCount = 1;
+
+	UPROPERTY(BlueprintAssignable, Category = "Structure")
+	FOnFloorLayoutApplied OnLayoutApplied;
+
+	UFUNCTION(BlueprintPure, Category = "Structure")
+	AFloorModule* FindModule(FName ModuleId) const;
+
+	UFUNCTION(BlueprintPure, Category = "Structure|Grid")
+	FVector SlotToWorld(const FIntVector& Slot) const;
+
+	/** Layout適用前の検証・プレビュー (LF-LAY-005〜007) */
+	UFUNCTION(BlueprintCallable, Category = "Structure")
+	FFloorValidationResult PreviewLayout(const UFloorLayoutData* Layout) const;
+
+	/** Layoutを適用する。検証失敗時は何もしない (LF-LAY-008) */
+	UFUNCTION(BlueprintCallable, Category = "Structure")
+	FFloorValidationResult RequestApplyLayout(const UFloorLayoutData* Layout);
+
+	/** 構造固定 (LF-ANC-004 / LF-ANC-006) */
+	UFUNCTION(BlueprintCallable, Category = "Structure|Anchor")
+	bool AnchorModule(FName ModuleId);
+
+	UFUNCTION(BlueprintCallable, Category = "Structure|Anchor")
+	bool ReleaseAnchor(FName ModuleId);
+
+	UFUNCTION(BlueprintPure, Category = "Structure|Anchor")
+	bool IsAnchored(FName ModuleId) const { return AnchoredModules.Contains(ModuleId); }
+
+	UFUNCTION(BlueprintPure, Category = "Structure")
+	bool IsStructureChanging() const { return bStructureChanging; }
+
+	/** ID重複・未設定IDなどのデータ検証 (LF-MOD-012 / LF-TST-001)。エラー件数を返す。 */
+	UFUNCTION(BlueprintCallable, Category = "Structure|Debug")
+	int32 ValidateModules() const;
+
+protected:
+	virtual void BeginPlay() override;
+
+	/** レベル内の AFloorModule を収集して登録する */
+	void RegisterModules();
+
+private:
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<AFloorModule>> Modules;
+
+	UPROPERTY(Transient)
+	TSet<FName> AnchoredModules;
+
+	bool bStructureChanging = false;
+};
