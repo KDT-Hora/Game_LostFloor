@@ -22,9 +22,17 @@ class LOSTFLOOR_API AFloorModule : public AActor
 public:
 	AFloorModule();
 
-	/** 内部ID。全モジュールで一意 (LF-MOD-001) */
+	/** 内部ID。全モジュールで一意 (LF-MOD-001)。書式 <ZoneId>_<名前>（決定書 §3） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module")
 	FName ModuleId;
+
+	/** 所属パズル区画。同じ ZoneId の AFloorStructureManager が管理する（決定書 §3） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module")
+	FName ZoneId;
+
+	/** 占有セル（ピボット基準の相対セル, Yaw 0 時）。既定は1セル（決定書 §6） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module")
+	TArray<FIntVector> FootprintCells = { FIntVector::ZeroValue };
 
 	/** プレイヤー向け表示名（String Table参照, LF-REL-004） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module")
@@ -50,12 +58,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module|Move", meta = (EditCondition = "bIsMovable"))
 	TArray<int32> AllowedYawSteps = { 0 };
 
-	/** 移送中の敵をモジュールと一緒に運べるか (GR-06) */
+	/** 内部の敵をモジュールと一緒に移送できるか (GR-06 / LF-MOV-011) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module|Move", meta = (EditCondition = "bIsMovable"))
-	bool bAllowsActorTransport = true;
+	bool bAllowEnemyTransport = true;
 
 	UFUNCTION(BlueprintPure, Category = "Module")
 	EFloorModuleState GetModuleState() const { return ModuleState; }
+
+	/** 指定スロット・Yawに置いたときの占有ワールドセル */
+	UFUNCTION(BlueprintPure, Category = "Module")
+	TArray<FIntVector> GetOccupiedCells(const FIntVector& PivotSlot, int32 YawSteps) const;
 
 	UFUNCTION(BlueprintPure, Category = "Module")
 	TArray<UFloorConnectorComponent*> GetConnectors() const;

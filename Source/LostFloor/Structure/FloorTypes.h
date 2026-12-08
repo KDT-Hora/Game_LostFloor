@@ -27,6 +27,22 @@ enum class EFloorTraversalDirection : uint8
 	IncomingOnly
 };
 
+/** 論理スロット規約（決定書 §6）: +X=東, +Y=北, +Z=上。ピボットは占有セルの床面中心 */
+namespace FloorGrid
+{
+	/** フットプリント（ピボット基準の相対セル）を Yaw ステップ分回転してワールドセルへ変換する */
+	inline FIntVector RotateCell(const FIntVector& Cell, int32 YawSteps)
+	{
+		switch (((YawSteps % 4) + 4) % 4)
+		{
+		case 1:  return FIntVector(-Cell.Y, Cell.X, Cell.Z);
+		case 2:  return FIntVector(-Cell.X, -Cell.Y, Cell.Z);
+		case 3:  return FIntVector(Cell.Y, -Cell.X, Cell.Z);
+		default: return Cell;
+		}
+	}
+}
+
 /** プレビュー結果の分類 (LF-LAY-015) */
 UENUM(BlueprintType)
 enum class EFloorPreviewResult : uint8
@@ -76,9 +92,16 @@ struct FFloorModulePlacement
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Layout|Move")
 	int32 MovePhase = 0;
 
-	/** 移動軌道Waypoint（ワールド相対の論理スロット座標） */
+	/**
+	 * 移動軌道Waypoint（論理スロット座標。開始・終点は含めない）。
+	 * 各区間は軸平行であること（決定書 §5）。空なら開始→終点の直線。
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Layout|Move")
 	TArray<FIntVector> WaypointSlots;
+
+	/** 移動所要時間の上書き（秒）。0以下なら Manager の DefaultMoveSpeed から算出 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Layout|Move", meta = (ClampMin = "0"))
+	float MoveDurationOverride = 0.f;
 };
 
 /** 構造変更の検証結果 */
@@ -97,5 +120,6 @@ struct FFloorValidationResult
 	UPROPERTY(BlueprintReadOnly, Category = "Validation")
 	TArray<FName> OffendingModules;
 
-	bool IsExecutable() const { return Result == EFloorPreviewResult::Executable || Result == EFloorPreviewResult::ConnectedButLocked; }
+	/** NotExecutable 以外は実行可（DestinationUnreachable は警告付きで実行可, 決定書 §2.3） */
+	bool IsExecutable() const { return Result != EFloorPreviewResult::NotExecutable; }
 };

@@ -25,6 +25,22 @@ class LOSTFLOOR_API AFloorStructureManager : public AActor
 public:
 	AFloorStructureManager();
 
+	/** 管理するパズル区画。同じ ZoneId の AFloorModule だけを登録する（決定書 §3） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure")
+	FName ZoneId;
+
+	/** 既定の移動速度 cm/s（仮値 200 = 1スロット2秒, 決定書 §5） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Move", meta = (ClampMin = "1"))
+	float DefaultMoveSpeed = 200.f;
+
+	/** 接続口の位置・高さ許容差 cm (LF-CON-003) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Connection", meta = (ClampMin = "0"))
+	float ConnectorTolerance = 10.f;
+
+	/** 境界安全領域：接続面から各側の距離 cm (LF-MOV-001) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Safety", meta = (ClampMin = "0"))
+	float BoundarySafeDistance = 120.f;
+
 	/** 水平スロット寸法 cm（ブロックアウト用仮値, A-01） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Grid")
 	float HorizontalSlotSize = 400.f;
@@ -53,6 +69,13 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Structure|Grid")
 	FVector SlotToWorld(const FIntVector& Slot) const;
+
+	/** ワールド位置を最寄りのスロットへ変換する */
+	UFUNCTION(BlueprintPure, Category = "Structure|Grid")
+	FIntVector WorldToSlot(const FVector& WorldLocation) const;
+
+	/** モジュールの現在のスロットとYawステップ */
+	void GetCurrentPlacement(const AFloorModule* Module, FIntVector& OutSlot, int32& OutYawSteps) const;
 
 	/** Layout適用前の検証・プレビュー (LF-LAY-005〜007) */
 	UFUNCTION(BlueprintCallable, Category = "Structure")

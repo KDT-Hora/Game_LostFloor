@@ -25,16 +25,16 @@ void AFloorStructureManager::RegisterModules()
 	for (TActorIterator<AFloorModule> It(GetWorld()); It; ++It)
 	{
 		AFloorModule* Module = *It;
-		if (Module->ModuleId.IsNone())
+		if (Module->ZoneId != ZoneId || Module->ModuleId.IsNone())
 		{
-			continue; // ValidateModules で報告する
+			continue; // 他区画 / ID未設定（ValidateModules で報告）
 		}
 		if (!Modules.Contains(Module->ModuleId))
 		{
 			Modules.Add(Module->ModuleId, Module);
 		}
 	}
-	UE_LOG(LogFloorStructure, Log, TEXT("Registered %d floor modules."), Modules.Num());
+	UE_LOG(LogFloorStructure, Log, TEXT("Zone=%s RegisteredModules=%d"), *ZoneId.ToString(), Modules.Num());
 }
 
 int32 AFloorStructureManager::ValidateModules() const
@@ -42,6 +42,7 @@ int32 AFloorStructureManager::ValidateModules() const
 	int32 ErrorCount = 0;
 	TMap<FName, const AFloorModule*> Seen;
 
+	// ID重複は区画をまたいで全モジュールで検査する（LF-MOD-001）
 	for (TActorIterator<AFloorModule> It(GetWorld()); It; ++It)
 	{
 		const AFloorModule* Module = *It;
@@ -74,6 +75,22 @@ FVector AFloorStructureManager::SlotToWorld(const FIntVector& Slot) const
 	return GridOrigin + FVector(Slot.X * HorizontalSlotSize, Slot.Y * HorizontalSlotSize, Slot.Z * VerticalSlotPitch);
 }
 
+FIntVector AFloorStructureManager::WorldToSlot(const FVector& WorldLocation) const
+{
+	const FVector Local = WorldLocation - GridOrigin;
+	return FIntVector(
+		FMath::RoundToInt(Local.X / HorizontalSlotSize),
+		FMath::RoundToInt(Local.Y / HorizontalSlotSize),
+		FMath::RoundToInt(Local.Z / VerticalSlotPitch));
+}
+
+void AFloorStructureManager::GetCurrentPlacement(const AFloorModule* Module, FIntVector& OutSlot, int32& OutYawSteps) const
+{
+	check(Module);
+	OutSlot = WorldToSlot(Module->GetActorLocation());
+	OutYawSteps = ((FMath::RoundToInt(Module->GetActorRotation().Yaw / 90.f) % 4) + 4) % 4;
+}
+
 FFloorValidationResult AFloorStructureManager::PreviewLayout(const UFloorLayoutData* Layout) const
 {
 	FFloorValidationResult Out;
@@ -89,53 +106,80 @@ FFloorValidationResult AFloorStructureManager::PreviewLayout(const UFloorLayoutD
 		return Out;
 	}
 
-	// 最終配置（固定中モジュールは現在位置で上書き, LF-LAY-010 / LF-LAY-013）
-	TMap<FIntVector, FName> FinalSlots;
-	auto Occupy = [&](const FIntVector& Slot, FName Id)
+	auto Reject = [&Out](EFloorRejectReason Reason, FName ModuleId)
 	{
-		if (const FName* Other = FinalSlots.Find(Slot))
+		Out.Reasons.AddUnique(Reason);
+		if (!ModuleId.IsNone())
 		{
-			Out.Reasons.AddUnique(EFloorRejectReason::FinalPlacementOverlap);
-			Out.OffendingModules.AddUnique(*Other);
-			Out.OffendingModules.AddUnique(Id);
-		}
-		else
-		{
-			FinalSlots.Add(Slot, Id);
+			Out.OffendingModules.AddUnique(ModuleId);
 		}
 	};
 
+	if (!Layout->ZoneId.IsNone() && Layout->ZoneId != ZoneId)
+	{
+		Reject(EFloorRejectReason::InvalidData, NAME_None);
+		return Out;
+	}
+
+	// Layout の妥当性: 未登録・固定モジュールの記載、許可外スロット/Yaw（決定書 §5）
+	TMap<FName, const FFloorModulePlacement*> PlacementById;
 	for (const FFloorModulePlacement& Placement : Layout->Placements)
 	{
 		const AFloorModule* Module = FindModule(Placement.ModuleId);
-		if (!Module || !Module->bIsMovable)
+		if (!Module || !Module->bIsMovable || PlacementById.Contains(Placement.ModuleId))
 		{
-			Out.Reasons.AddUnique(EFloorRejectReason::InvalidData);
-			Out.OffendingModules.AddUnique(Placement.ModuleId);
+			Reject(EFloorRejectReason::InvalidData, Placement.ModuleId);
 			continue;
 		}
+		PlacementById.Add(Placement.ModuleId, &Placement);
 
 		if (IsAnchored(Placement.ModuleId))
 		{
-			const FVector Local = (Module->GetActorLocation() - GridOrigin);
-			const FIntVector CurrentSlot(
-				FMath::RoundToInt(Local.X / HorizontalSlotSize),
-				FMath::RoundToInt(Local.Y / HorizontalSlotSize),
-				FMath::RoundToInt(Local.Z / VerticalSlotPitch));
-			Occupy(CurrentSlot, Placement.ModuleId);
-			continue;
+			continue; // 目標配置は参考値（LF-LAY-013）
 		}
-
-		if (Module->AllowedSlots.Num() > 0 && !Module->AllowedSlots.Contains(Placement.TargetSlot))
+		const bool bSlotAllowed = Module->AllowedSlots.Num() == 0 || Module->AllowedSlots.Contains(Placement.TargetSlot);
+		const bool bYawAllowed = Module->AllowedYawSteps.Contains(Placement.TargetYawSteps);
+		if (!bSlotAllowed || !bYawAllowed)
 		{
-			Out.Reasons.AddUnique(EFloorRejectReason::InvalidData);
-			Out.OffendingModules.AddUnique(Placement.ModuleId);
-			continue;
+			Reject(EFloorRejectReason::InvalidData, Placement.ModuleId);
 		}
-		Occupy(Placement.TargetSlot, Placement.ModuleId);
 	}
 
-	// TODO(Phase1): 占有確認 / 掃引領域 / 接続グラフ / 到達性 / 電力ロック判定
+	// 最終配置のセル重複（固定上書き後, LF-LAY-010 / LF-MOV-007）
+	TMap<FIntVector, FName> FinalCells;
+	for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
+	{
+		const AFloorModule* Module = Pair.Value;
+		FIntVector Slot;
+		int32 Yaw = 0;
+		GetCurrentPlacement(Module, Slot, Yaw);
+
+		const FFloorModulePlacement* const* Placement = PlacementById.Find(Pair.Key);
+		if (Module->bIsMovable && !Placement)
+		{
+			Reject(EFloorRejectReason::InvalidData, Pair.Key); // 移動モジュールの記載漏れ
+		}
+		if (Placement && !IsAnchored(Pair.Key))
+		{
+			Slot = (*Placement)->TargetSlot;
+			Yaw = (*Placement)->TargetYawSteps;
+		}
+
+		for (const FIntVector& Cell : Module->GetOccupiedCells(Slot, Yaw))
+		{
+			if (const FName* Other = FinalCells.Find(Cell))
+			{
+				Reject(EFloorRejectReason::FinalPlacementOverlap, *Other);
+				Reject(EFloorRejectReason::FinalPlacementOverlap, Pair.Key);
+			}
+			else
+			{
+				FinalCells.Add(Cell, Pair.Key);
+			}
+		}
+	}
+
+	// TODO(Phase1 T05-T07): 掃引セル / 占有確認 / 接続・電力シミュレーションによる到達性分類
 	Out.Result = Out.Reasons.Num() == 0 ? EFloorPreviewResult::Executable : EFloorPreviewResult::NotExecutable;
 	return Out;
 }

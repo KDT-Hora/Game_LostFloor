@@ -10,6 +10,7 @@
 
 /**
  * モジュールの通路接続口。ローカルTransformで位置を持ち、Forward(X+)を外向き法線とする。
+ * 位置はセル境界面上の開口下端中央に置く（決定書 §6）。例: 1セルの東接続口 = (200,0,0), Yaw 0。
  * 電力接続はこのコンポーネントでは扱わない（Power Connectorとして別管理, LF-CON-004）。
  */
 UCLASS(ClassGroup = (LostFloor), meta = (BlueprintSpawnableComponent))
@@ -24,13 +25,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Connector")
 	FName ConnectorId;
 
-	/** 物理コネクタの種別（同種別同士のみ接続候補になる） */
+	/** 物理コネクタの種別（同種別同士のみ接続候補になる）。標準扉開口は Std（決定書 §6） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Connector")
-	FName ConnectorType = TEXT("Walkway");
+	FName ConnectorType = TEXT("Std");
 
-	/** 開口寸法 (幅, 高さ) cm */
+	/** 開口寸法 (幅, 高さ) cm。Std = 240×300 (LF-ART-003) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Connector")
-	FVector2D OpeningSize = FVector2D(300.f, 300.f);
+	FVector2D OpeningSize = FVector2D(240.f, 300.f);
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Connector")
 	EFloorTraversalDirection TraversalDirection = EFloorTraversalDirection::Bidirectional;

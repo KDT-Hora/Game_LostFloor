@@ -10,7 +10,7 @@
 
 /**
  * 事前設計された構造パターン。完全ランダム生成は行わない (GR-01)。
- * アセット名は DA_Layout_<区画>_<番号> とする。
+ * LayoutId は <ZoneId>_<パターン名>、アセット名は DA_Layout_<ZoneId>_<P番号> とする。
  */
 UCLASS(BlueprintType)
 class LOSTFLOOR_API UFloorLayoutData : public UPrimaryDataAsset
@@ -22,11 +22,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Layout")
 	FName LayoutId;
 
+	/** 対象パズル区画 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Layout")
+	FName ZoneId;
+
 	/** プレイヤー向け表示名 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Layout")
 	FText DisplayName;
 
-	/** 各モジュールの目標配置 */
+	/** 各モジュールの目標配置。区画内の全移動モジュールを絶対配置で記載する（決定書 §5） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Layout")
 	TArray<FFloorModulePlacement> Placements;
 

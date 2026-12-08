@@ -12,6 +12,17 @@ AFloorModule::AFloorModule()
 	SetRootComponent(ModuleRoot);
 }
 
+TArray<FIntVector> AFloorModule::GetOccupiedCells(const FIntVector& PivotSlot, int32 YawSteps) const
+{
+	TArray<FIntVector> Cells;
+	Cells.Reserve(FootprintCells.Num());
+	for (const FIntVector& Local : FootprintCells)
+	{
+		Cells.Add(PivotSlot + FloorGrid::RotateCell(Local, YawSteps));
+	}
+	return Cells;
+}
+
 TArray<UFloorConnectorComponent*> AFloorModule::GetConnectors() const
 {
 	TArray<UFloorConnectorComponent*> Connectors;
