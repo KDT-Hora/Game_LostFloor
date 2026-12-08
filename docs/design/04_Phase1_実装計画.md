@@ -64,7 +64,8 @@ Phase 1 対象外: 010/011/025（自動変更 → Phase 4）、013（敵 → Pha
 
 ## 4. 作業ルール
 
-- ブランチ: `feature/T03-traversal-graph` のようにタスク番号を付ける。完了したら main へマージ。
+- タスクは GitHub Issue（マイルストーン「Phase 1」）で管理する。登録は `bash tools/github/create_phase1_issues.sh`。
+- ブランチ: `feature/T03-traversal-graph` のようにタスク番号を付ける。PR 本文に `Closes #<Issue番号>` を書いて main へマージ。
 - コミット/PR には仕様IDとタスク番号を書く。
 - 1タスクが終わるたびに: ビルド成功 → `Automation RunTests LostFloor` 成功 → push。
 - 仕様と違う実装が必要になったら、先に [05_仕様確認事項](05_仕様確認事項.md) に追記して相談する。
