@@ -11,5 +11,6 @@ public class LostFloorEditorTarget : TargetRules
 		DefaultBuildSettings = BuildSettingsVersion.V6;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_7;
 		ExtraModuleNames.Add("LostFloor");
+		ExtraModuleNames.Add("LostFloorTests");
 	}
 }

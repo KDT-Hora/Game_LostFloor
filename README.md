@@ -43,11 +43,23 @@ cd Game_LostFloor
 "C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\Build.bat" LostFloorEditor Win64 Development -Project="%CD%\LostFloor.uproject" -WaitMutex
 ```
 
+## 自動テスト
+
+エディタをビルドした後、Git Bash でリポジトリ直下から実行します（終了コード 0 = 全件成功）。
+
+```bash
+bash tools/run_tests.sh                 # LostFloor.* を全部実行
+bash tools/run_tests.sh LostFloor.Smoke # 絞り込み
+```
+
+エディタ内では「ツール → テスト自動化（Session Frontend）」から `LostFloor` を選んで実行できます。
+
 ## フォルダ構成
 
 ```
 LostFloor.uproject
 Config/                 プロジェクト設定
+Source/LostFloorTests/  自動テスト（Editor専用モジュール, Automation Spec）
 Source/LostFloor/       C++（構造・接続・電力・検証など。LF-TEC-001）
   Structure/            構造システム（Manager / Module / Connector / LayoutData）
 Content/                アセット（LF-DEV-002）
