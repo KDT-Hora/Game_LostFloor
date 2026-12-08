@@ -22,12 +22,21 @@ UE 5.7 / C++ + Blueprint の三人称3D探索パズルゲーム。詳細は READ
 ```bash
 "/c/Program Files/Epic Games/UE_5.7/Engine/Build/BatchFiles/Build.bat" LostFloorEditor Win64 Development "-Project=$(pwd -W)/LostFloor.uproject" -WaitMutex
 ```
+自動テスト（ビルド後に実行。終了コード0=全件成功）:
+```bash
+bash tools/run_tests.sh            # LostFloor.* 全部
+bash tools/run_tests.sh LostFloor.Smoke
+```
+- テストは `Source/LostFloorTests/`（Editor専用モジュール）に Automation Spec で書く。テスト名は英数字のみ（`.` は階層区切り）、説明は日本語コメントで。
+- 起動時の `LogAutomationTest: Error: Condition failed` ×8 はエンジン側の出力で無関係。
+
 Blueprintの読み込み確認:
 ```bash
 "/c/Program Files/Epic Games/UE_5.7/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" "$(pwd -W)/LostFloor.uproject" -run=CompileAllBlueprints -unattended -nopause
 ```
 
 ## 構成
+- `Source/LostFloorTests/` 自動テスト（Editor専用）
 - `Source/LostFloor/Structure/` 構造システム（Manager / Module / ConnectorComponent / LayoutData / FloorTypes）
 - テンプレート由来のクラス `ALostFloorCharacter` 等は `TP_ThirdPerson` からリネーム済み。`Config/DefaultEngine.ini` の `[CoreRedirects]` で旧名を解決しているので、該当BPを再保存するまで消さない。
 - Contentフォルダ構成と命名接頭辞は README.md 参照（LF-DEV-002 / LF-DEV-003）。
