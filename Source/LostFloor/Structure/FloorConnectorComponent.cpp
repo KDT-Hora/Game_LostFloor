@@ -1,10 +1,27 @@
 // LOST FLOOR - 接続口コンポーネント
 
 #include "Structure/FloorConnectorComponent.h"
+#include "Structure/FloorModule.h"
+#include "Structure/FloorTraversalGraph.h"
 
 UFloorConnectorComponent::UFloorConnectorComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+}
+
+FFloorConnectorDesc UFloorConnectorComponent::MakeDesc(bool bPassable) const
+{
+	FFloorConnectorDesc Desc;
+	const AFloorModule* Module = Cast<AFloorModule>(GetOwner());
+	Desc.ModuleId = Module ? Module->ModuleId : FName(GetOwner() ? GetOwner()->GetFName() : NAME_None);
+	Desc.ConnectorId = ConnectorId;
+	Desc.Location = GetComponentLocation();
+	Desc.Normal = GetWorldNormal();
+	Desc.ConnectorType = ConnectorType;
+	Desc.OpeningSize = OpeningSize;
+	Desc.Direction = TraversalDirection;
+	Desc.bPassable = bPassable;
+	return Desc;
 }
 
 bool UFloorConnectorComponent::IsPhysicallyCompatibleWith(const UFloorConnectorComponent* Other, float PositionTolerance, float HeightTolerance) const
@@ -13,29 +30,6 @@ bool UFloorConnectorComponent::IsPhysicallyCompatibleWith(const UFloorConnectorC
 	{
 		return false;
 	}
-
-	// 種別・寸法 (LF-CON-004)
-	if (ConnectorType != Other->ConnectorType || !OpeningSize.Equals(Other->OpeningSize, 1.f))
-	{
-		return false;
-	}
-
-	const FVector A = GetComponentLocation();
-	const FVector B = Other->GetComponentLocation();
-
-	// 高さ一致 (LF-CON-003)
-	if (FMath::Abs(A.Z - B.Z) > HeightTolerance)
-	{
-		return false;
-	}
-
-	// 水平位置一致 (LF-CON-001)
-	if (FVector::Dist2D(A, B) > PositionTolerance)
-	{
-		return false;
-	}
-
-	// 法線が向き合う (LF-CON-002)
-	constexpr float FacingThreshold = -0.99f;
-	return FVector::DotProduct(GetWorldNormal(), Other->GetWorldNormal()) <= FacingThreshold;
+	// 判定ロジックはグラフと共通 (LF-CON-001〜004)
+	return FFloorTraversalGraph::AreConnectorsCompatible(MakeDesc(), Other->MakeDesc(), PositionTolerance, HeightTolerance);
 }
