@@ -8,6 +8,9 @@
 #include "Power/FloorPowerNodeComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/Character.h"
+#include "Components/CapsuleComponent.h"
+#include "Structure/FloorOccupancy.h"
 #include "EngineUtils.h"
 
 DEFINE_LOG_CATEGORY(LogFloorStructure);
@@ -240,7 +243,68 @@ FName AFloorStructureManager::GetPlayerModule() const
 	return NAME_None;
 }
 
+bool AFloorStructureManager::GetPlayerFootLocation(FVector& OutLocation) const
+{
+	const UWorld* World = GetWorld();
+	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	if (!Pawn)
+	{
+		return false;
+	}
+	OutLocation = Pawn->GetActorLocation();
+	if (const ACharacter* Character = Cast<ACharacter>(Pawn))
+	{
+		OutLocation.Z -= Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	}
+	return true;
+}
+
+FFloorGridSpec AFloorStructureManager::GetGridSpec() const
+{
+	FFloorGridSpec Grid;
+	Grid.Origin = GridOrigin;
+	Grid.HorizontalSlotSize = HorizontalSlotSize;
+	Grid.VerticalSlotPitch = VerticalSlotPitch;
+	return Grid;
+}
+
+TSet<FFloorConnectorKey> AFloorStructureManager::CollectAffectedConnectors(const FFloorPlacementCheck& Check, const FFloorZoneSimResult& Target) const
+{
+	// 移動モジュールの接続口と、その現在の相手・変更後の相手（決定書 §7 / 03 §5.3）
+	TSet<FName> Moving;
+	for (const FFloorResolvedMove& Move : Check.Moves)
+	{
+		Moving.Add(Move.ModuleId);
+	}
+	TSet<FFloorConnectorKey> Keys;
+	auto AddPartnersOfMoving = [&](const FFloorZoneSimResult& State)
+	{
+		for (int32 I = 0; I < State.Connectors.Num(); ++I)
+		{
+			if (!Moving.Contains(State.Connectors[I].ModuleId))
+			{
+				continue;
+			}
+			Keys.Add(FFloorConnectorKey(State.Connectors[I].ModuleId, State.Connectors[I].ConnectorId));
+			const int32 Partner = State.Physical.GetConnectedPartner(I);
+			if (Partner != INDEX_NONE)
+			{
+				Keys.Add(FFloorConnectorKey(State.Connectors[Partner].ModuleId, State.Connectors[Partner].ConnectorId));
+			}
+		}
+	};
+	AddPartnersOfMoving(CurrentState);
+	AddPartnersOfMoving(Target);
+	return Keys;
+}
+
 FFloorValidationResult AFloorStructureManager::PreviewLayout(const UFloorLayoutData* Layout) const
+{
+	return EvaluateLayout(Layout, nullptr, nullptr);
+}
+
+FFloorValidationResult AFloorStructureManager::EvaluateLayout(const UFloorLayoutData* Layout, FFloorPlacementCheck* OutCheck, TSet<FFloorConnectorKey>* OutAffected) const
 {
 	FFloorValidationResult Out;
 
@@ -256,22 +320,56 @@ FFloorValidationResult AFloorStructureManager::PreviewLayout(const UFloorLayoutD
 	}
 
 	// 1・3・4: Layout 妥当性 / 最終配置 / 掃引セル（FFloorPlacementValidator, LF-LAY-007）
-	const FFloorPlacementCheck Check = FFloorPlacementValidator::Validate(MakePlacementDescs(), Layout->Placements);
+	FFloorPlacementCheck Check = FFloorPlacementValidator::Validate(MakePlacementDescs(), Layout->Placements);
 	Out.Reasons = Check.Reasons;
 	Out.OffendingModules = Check.OffendingModules;
 
-	// TODO(Phase1 T07): 6・7 占有確認
+	// 変更後配置で接続・電力・扉・通行をシミュレートする（9 と、7 の「変更後の相手接続口」に使う）
+	FFloorZoneSimResult Sim;
+	FFloorZoneSimulator::Simulate(GatherSimInput(&Check.FinalPlacements), Sim);
+	const TSet<FFloorConnectorKey> Affected = CollectAffectedConnectors(Check, Sim);
 
+	// 6・7: プレイヤー占有（LF-MOV-001 / LF-MOV-002 / LF-TST-009 / LF-TST-021）
+	FVector Foot;
+	if (GetPlayerFootLocation(Foot))
+	{
+		const FFloorGridSpec Grid = GetGridSpec();
+		for (const FFloorResolvedMove& Move : Check.Moves)
+		{
+			const AFloorModule* Module = FindModule(Move.ModuleId);
+			if (Module && FFloorOccupancy::IsInsideCells(Module->GetOccupiedCells(Move.StartSlot, Move.StartYawSteps), Foot, Grid))
+			{
+				Out.Reasons.AddUnique(EFloorRejectReason::PlayerOccupied);
+				Out.OffendingModules.AddUnique(Move.ModuleId);
+			}
+		}
+		for (const FFloorConnectorDesc& Connector : CurrentState.Connectors)
+		{
+			if (Affected.Contains(FFloorConnectorKey(Connector.ModuleId, Connector.ConnectorId)) &&
+				FFloorOccupancy::IsInsideBoundaryZone(Connector, Foot, BoundarySafeDistance, PlayerCapsuleRadius))
+			{
+				Out.Reasons.AddUnique(EFloorRejectReason::BoundaryOccupied);
+				Out.OffendingModules.AddUnique(Connector.ModuleId);
+			}
+		}
+	}
+	// 8: 移送不可モジュール内の敵・重要Actor（NonTransportableOccupant）は敵の実装と合わせて Phase 4
+
+	if (OutCheck)
+	{
+		*OutCheck = MoveTemp(Check);
+	}
+	if (OutAffected)
+	{
+		*OutAffected = Affected;
+	}
 	if (Out.Reasons.Num() > 0)
 	{
 		Out.Result = EFloorPreviewResult::NotExecutable;
 		return Out;
 	}
 
-	// 9: 変更後配置で接続・電力・扉・通行をシミュレートして到達性を分類（LF-LAY-006 / LF-LAY-015）
-	FFloorZoneSimResult Sim;
-	FFloorZoneSimulator::Simulate(GatherSimInput(&Check.FinalPlacements), Sim);
-
+	// 9: 到達性の分類（LF-LAY-006 / LF-LAY-015）
 	TArray<FName> AllModules;
 	Modules.GetKeys(AllModules);
 	TSet<FName> AllowedIsolated;
