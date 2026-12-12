@@ -12,5 +12,6 @@ public class LostFloorEditorTarget : TargetRules
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_7;
 		ExtraModuleNames.Add("LostFloor");
 		ExtraModuleNames.Add("LostFloorTests");
+		ExtraModuleNames.Add("LostFloorEditorTools");
 	}
 }

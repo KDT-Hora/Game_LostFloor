@@ -246,7 +246,6 @@ TArray<FFloorDataIssueEntry> AFloorStructureManager::CollectZoneIssues()
 			continue;
 		}
 		ValidLayouts.Add(Layout);
-		StartStates.Emplace(Layout->LayoutId.ToString(), Check.FinalPlacements);
 
 		auto CheckRefs = [&](const TArray<FName>& Ids, const TCHAR* Field)
 		{
@@ -265,21 +264,47 @@ TArray<FFloorDataIssueEntry> AFloorStructureManager::CollectZoneIssues()
 		CheckRefs(Isolated, TEXT("AllowedIsolatedModules"));
 	}
 
-	// どの Layout の結果からでも別の Layout へ切り替えられること（最終配置重複・掃引衝突, LF-MOV-004/007）
+	auto DescsFrom = [&CurrentDescs](const TMap<FName, TPair<FIntVector, int32>>& State)
+	{
+		TArray<FFloorModulePlacementDesc> Descs = CurrentDescs;
+		for (FFloorModulePlacementDesc& Desc : Descs)
+		{
+			if (const TPair<FIntVector, int32>* Placement = State.Find(Desc.ModuleId))
+			{
+				Desc.CurrentSlot = Placement->Key;
+				Desc.CurrentYawSteps = Placement->Value;
+			}
+		}
+		return Descs;
+	};
+
+	// 実際に到達できる配置だけを開始配置にする（初期配置から、適用できる Layout を繰り返したどる）。
+	// どの配置からも適用できない Layout の最終配置は起こり得ないので、そこからの切り替えは調べない
+	TSet<FName> ReachedLayouts;
+	for (bool bChanged = true; bChanged;)
+	{
+		bChanged = false;
+		for (const UFloorLayoutData* Layout : ValidLayouts)
+		{
+			for (int32 i = 0; i < StartStates.Num() && !ReachedLayouts.Contains(Layout->LayoutId); ++i)
+			{
+				FFloorPlacementCheck Check = FFloorPlacementValidator::Validate(DescsFrom(StartStates[i].Value), Layout->Placements);
+				if (Check.IsValid())
+				{
+					ReachedLayouts.Add(Layout->LayoutId);
+					StartStates.Emplace(Layout->LayoutId.ToString(), MoveTemp(Check.FinalPlacements));
+					bChanged = true;
+				}
+			}
+		}
+	}
+
+	// 到達できるどの配置からでも別の Layout へ切り替えられること（最終配置重複・掃引衝突, LF-MOV-004/007）
 	for (const UFloorLayoutData* Layout : ValidLayouts)
 	{
 		for (const TPair<FString, TMap<FName, TPair<FIntVector, int32>>>& Start : StartStates)
 		{
-			TArray<FFloorModulePlacementDesc> Descs = CurrentDescs;
-			for (FFloorModulePlacementDesc& Desc : Descs)
-			{
-				if (const TPair<FIntVector, int32>* Placement = Start.Value.Find(Desc.ModuleId))
-				{
-					Desc.CurrentSlot = Placement->Key;
-					Desc.CurrentYawSteps = Placement->Value;
-				}
-			}
-			const FFloorPlacementCheck Check = FFloorPlacementValidator::Validate(Descs, Layout->Placements);
+			const FFloorPlacementCheck Check = FFloorPlacementValidator::Validate(DescsFrom(Start.Value), Layout->Placements);
 			if (!Check.IsValid())
 			{
 				Out.Add(EFloorDataIssue::LayoutPlacementConflict, Layout->LayoutId, FString::Printf(TEXT("From=%s Reasons=%s Modules=%s"), *Start.Key,

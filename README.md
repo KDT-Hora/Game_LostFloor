@@ -54,22 +54,40 @@ bash tools/run_tests.sh LostFloor.Smoke # 絞り込み
 
 エディタ内では「ツール → テスト自動化（Session Frontend）」から `LostFloor` を選んで実行できます。
 
+## 遊び方（Phase 1 プロトタイプ）
+
+エディタで `Content/Levels/Test/Lvl_Test_Core4` を開いて Play（起動マップに設定済み）。初期パズル A01P01 です。
+
+1. 開始室 A の構造制御端末で **E** → **↑↓** で「P1 経路を開く」を選び **E**（プレビューに「接続済み・ロック中」）
+2. 動いた電源室 C の電源端末で **E**（制御室 D の扉が開く）
+3. D に入るとクリア。端末の「パズルを初期化」でやり直し
+
+他のテストマップと手順・デバッグコマンドは [docs/phase1/テストマップ手順.md](docs/phase1/テストマップ手順.md)。
+
 ## フォルダ構成
 
 ```
 LostFloor.uproject
 Config/                 プロジェクト設定
 Source/LostFloorTests/  自動テスト（Editor専用モジュール, Automation Spec）
+Source/LostFloorEditorTools/  エディタ専用ツール（テストマップ生成コマンドレット FloorBuildTestMaps）
 Source/LostFloor/       C++（構造・接続・電力・検証など。LF-TEC-001）
   Structure/            構造システム（Manager / Module / Connector / LayoutData）
+  Power/                電力（Power Graph / PowerNodeComponent）
+  Facility/             扉（AFloorDoor と開閉規則）
+  Gameplay/             端末・到達判定・操作と HUD・String Table 参照（プロトタイプ, 05 Q-20）
+  Debug/                lf.* コンソールコマンドとデバッグ描画（Shipping 除外）
 Content/                アセット（LF-DEV-002）
   Core/                 GameMode・共通Blueprint
   Characters/           プレイヤー・敵（現在はテンプレートのマネキン）
   Modules/              部屋・通路モジュール（BP_Module_*）
   Levels/               レベル（MAIN SHAFT / AREA01〜04 / テストマップ）
+    Test/               Lvl_Test_Core4 / Anchor / Sweep / Power（手順は docs/phase1/テストマップ手順.md）
   UI/                   UMG（WBP_*）
   Audio/  VFX/          サウンド・Niagara
   Data/                 Data Asset・Data Table・String Table
+    Layouts/            DA_Layout_*（Layout Data）
+    StringTables/       ST_UI.csv（表示文言, LF-REL-004）
   Developer/            個人の作業用（本編から参照しない）
   ThirdPerson/ Input/ LevelPrototyping/   UE5.7 三人称テンプレート由来（試作用。順次Core等へ移行）
 docs/                   仕様書・設計資料

@@ -10,6 +10,12 @@
 #include "Structure/FloorLayoutData.h"
 #include "Structure/FloorOccupancy.h"
 #include "Power/FloorPowerNodeComponent.h"
+#include "Gameplay/FloorInteractionComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
+#include "Engine/World.h"
+#include "Engine/Engine.h"
+#include "Containers/Ticker.h"
 #include "HAL/IConsoleManager.h"
 #include "DrawDebugHelpers.h"
 #include "EngineUtils.h"
@@ -118,6 +124,108 @@ namespace FloorDebug
 					const bool bOk = Manager->SetPowerNodeOn(NodeId, bOn);
 					UE_LOG(LogFloorPower, Display, TEXT("[lf.Power.Set] Zone=%s Node=%s On=%d Result=%s"),
 						*Manager->ZoneId.ToString(), *NodeId.ToString(), bOn ? 1 : 0, bOk ? TEXT("OK") : TEXT("Rejected"));
+				}
+			});
+		}));
+
+	// --- プレイヤー操作の代行（キー入力なしの動作確認・スクリーンショット用）
+	UFloorInteractionComponent* FindInteraction(UWorld* World)
+	{
+		APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		return PC ? PC->FindComponentByClass<UFloorInteractionComponent>() : nullptr;
+	}
+
+	static FAutoConsoleCommandWithWorldAndArgs CmdInteract(TEXT("lf.Player.Interact"),
+		TEXT("lf.Player.Interact : 操作キー(E)と同じ"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (UFloorInteractionComponent* Interaction = FindInteraction(World))
+			{
+				Interaction->UpdateFocus();
+				Interaction->Interact();
+			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs CmdMenuMove(TEXT("lf.Player.MenuMove"),
+		TEXT("lf.Player.MenuMove <delta> : 端末メニューの選択を動かす"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (UFloorInteractionComponent* Interaction = FindInteraction(World))
+			{
+				Interaction->MoveSelection(Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 1);
+			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs CmdTeleport(TEXT("lf.Player.Teleport"),
+		TEXT("lf.Player.Teleport <x> <y> [yaw] : プレイヤーを足元位置 (x,y,0) へ移す"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+			APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+			if (!Pawn || Args.Num() < 2)
+			{
+				return;
+			}
+			Pawn->TeleportTo(FVector(FCString::Atof(*Args[0]), FCString::Atof(*Args[1]), 100.f), FRotator::ZeroRotator);
+			if (Args.Num() > 2)
+			{
+				PC->SetControlRotation(FRotator(-75.f, FCString::Atof(*Args[2]), 0.f));
+			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs CmdSequence(TEXT("lf.Debug.Sequence"),
+		TEXT("lf.Debug.Sequence cmd1; wait 2; cmd2 ... : コマンドを時間差で順に実行する（-ExecCmds からの自動確認用）"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			TArray<FString> Steps;
+			FString::Join(Args, TEXT(" ")).ParseIntoArray(Steps, TEXT(";"), true);
+			float Delay = 0.f;
+			TWeakObjectPtr<UWorld> WeakWorld(World);
+			for (FString Step : Steps)
+			{
+				Step.TrimStartAndEndInline();
+				if (Step.StartsWith(TEXT("wait ")))
+				{
+					Delay += FCString::Atof(*Step.RightChop(5));
+					continue;
+				}
+				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakWorld, Step](float)
+				{
+					if (WeakWorld.IsValid() && GEngine)
+					{
+						UE_LOG(LogFloorStructure, Display, TEXT("[Sequence] %s"), *Step);
+						// HighResShot などビューポート側のコマンドも通るよう、プレイヤーがいればその経路で実行する
+						if (APlayerController* PC = WeakWorld->GetFirstPlayerController())
+						{
+							PC->ConsoleCommand(Step);
+						}
+						else
+						{
+							GEngine->Exec(WeakWorld.Get(), *Step);
+						}
+					}
+					return false;
+				}), Delay);
+			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs CmdAnchorSet(TEXT("lf.Anchor.Set"),
+		TEXT("lf.Anchor.Set <ModuleId> <0/1> : モジュールを固定・解除する（LF-ANC-004）"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (Args.Num() < 2)
+			{
+				UE_LOG(LogFloorStructure, Warning, TEXT("Usage: lf.Anchor.Set <ModuleId> <0/1>"));
+				return;
+			}
+			const FName ModuleId(*Args[0]);
+			const bool bOn = FCString::Atoi(*Args[1]) != 0;
+			ForEachManager(World, [&](AFloorStructureManager* Manager)
+			{
+				if (Manager->FindModule(ModuleId))
+				{
+					const bool bOk = bOn ? Manager->AnchorModule(ModuleId) : Manager->ReleaseAnchor(ModuleId);
+					UE_LOG(LogFloorStructure, Display, TEXT("[lf.Anchor.Set] Zone=%s Module=%s On=%d Result=%s"), *Manager->ZoneId.ToString(), *ModuleId.ToString(), bOn ? 1 : 0, bOk ? TEXT("OK") : TEXT("Refused"));
 				}
 			});
 		}));

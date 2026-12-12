@@ -7,7 +7,15 @@
 #include "InputMappingContext.h"
 #include "Blueprint/UserWidget.h"
 #include "LostFloor.h"
+#include "Gameplay/FloorInteractionComponent.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Widgets/Input/SVirtualJoystick.h"
+
+ALostFloorPlayerController::ALostFloorPlayerController()
+{
+	Interaction = CreateDefaultSubobject<UFloorInteractionComponent>(TEXT("Interaction"));
+}
 
 void ALostFloorPlayerController::BeginPlay()
 {
@@ -57,6 +65,8 @@ void ALostFloorPlayerController::SetupInputComponent()
 				}
 			}
 		}
+
+		Interaction->SetupInput(InputComponent);
 	}
 }
 
@@ -64,4 +74,23 @@ bool ALostFloorPlayerController::ShouldUseTouchControls() const
 {
 	// are we on a mobile platform? Should we force touch?
 	return SVirtualJoystick::ShouldDisplayTouchInterface() || bForceTouchControls;
+}
+
+void ALostFloorPlayerController::OnPossess(APawn* InPawn)
+{
+	Super::OnPossess(InPawn);
+	if (!bOverrideCamera || !InPawn)
+	{
+		return;
+	}
+	if (USpringArmComponent* Boom = InPawn->FindComponentByClass<USpringArmComponent>())
+	{
+		Boom->TargetArmLength = CameraArmLength;
+	}
+	if (PlayerCameraManager)
+	{
+		PlayerCameraManager->ViewPitchMin = CameraPitchRange.X;
+		PlayerCameraManager->ViewPitchMax = CameraPitchRange.Y;
+	}
+	SetControlRotation(FRotator(-75.f, InPawn->GetActorRotation().Yaw, 0.f));
 }

@@ -27,7 +27,10 @@ void AFloorStructureManager::BeginPlay()
 {
 	Super::BeginPlay();
 	RegisterModules();
-	ValidateZone();
+	if (bValidateOnBeginPlay)
+	{
+		ValidateZone();
+	}
 	RecomputeGraphs(/*bImmediate*/ true);
 	InitialSnapshot = CaptureSnapshot(); // パズル初期化の戻り先（LF-SAV-012）
 }
