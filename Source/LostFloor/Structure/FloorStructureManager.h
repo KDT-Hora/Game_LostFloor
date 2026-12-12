@@ -168,6 +168,12 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** 変更中か、デバッグ描画が有効なときだけ Tick する */
+	void UpdateTickEnabled();
+
+	/** lf.Debug.* の描画（Shipping では何もしない, LF-DEV-007） */
+	void DrawDebug() const;
+
 	/** 現在の安定状態を取り出す（技術設計書 §9）。構造変更中は直前の安定状態ではなく無効値を返す */
 	UFUNCTION(BlueprintCallable, Category = "Structure|Snapshot")
 	FFloorZoneSnapshot CaptureSnapshot() const;

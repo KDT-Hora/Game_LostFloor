@@ -12,6 +12,7 @@
 #include "GameFramework/Character.h"
 #include "Components/CapsuleComponent.h"
 #include "Structure/FloorOccupancy.h"
+#include "Debug/FloorDebug.h"
 #include "EngineUtils.h"
 
 DEFINE_LOG_CATEGORY(LogFloorStructure);
@@ -546,8 +547,23 @@ void AFloorStructureManager::Tick(float DeltaSeconds)
 	{
 	case EFloorChangeStep::ClosingShutters: TickClosingShutters(DeltaSeconds); break;
 	case EFloorChangeStep::Moving:          TickMoving(DeltaSeconds); break;
-	default:                                SetActorTickEnabled(false); break;
+	default:                                UpdateTickEnabled(); break;
 	}
+#if !UE_BUILD_SHIPPING
+	if (FloorDebug::AnyDrawEnabled())
+	{
+		DrawDebug();
+	}
+#endif
+}
+
+void AFloorStructureManager::UpdateTickEnabled()
+{
+	bool bNeedTick = ChangeStep != EFloorChangeStep::Idle;
+#if !UE_BUILD_SHIPPING
+	bNeedTick |= FloorDebug::AnyDrawEnabled();
+#endif
+	SetActorTickEnabled(bNeedTick);
 }
 
 void AFloorStructureManager::TickClosingShutters(float DeltaSeconds)
@@ -729,7 +745,6 @@ void AFloorStructureManager::EndChangeCommon()
 	bStructureChanging = false;
 	RecomputeGraphs();
 	SetPlayerInputLocked(false);
-	SetActorTickEnabled(false);
 
 	ActiveLayout = nullptr;
 	ActiveAffectedConnectors.Reset();
