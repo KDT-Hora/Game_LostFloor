@@ -8,6 +8,7 @@
 #include "Structure/FloorTypes.h"
 #include "Structure/FloorZoneSimulator.h"
 #include "Facility/FloorDoorTypes.h"
+#include "Structure/FloorPlacementValidator.h"
 #include "FloorStructureManager.generated.h"
 
 class AFloorModule;
@@ -18,12 +19,34 @@ class UFloorLayoutData;
 class UFloorPowerNodeComponent;
 class AFloorDoor;
 
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFloorLayoutApplied, const UFloorLayoutData*, Layout);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnFloorGraphsRecomputed);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFloorStructureChangeStarted, const UFloorLayoutData*, Layout);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFloorStructureChangeRolledBack, const UFloorLayoutData*, Layout);
+
+/** 構造変更トランザクションの段階（技術設計書 §3） */
+UENUM(BlueprintType)
+enum class EFloorChangeStep : uint8
+{
+	Idle,
+	/** 対象接続口のシャッター閉鎖待ち (LF-DR-003) */
+	ClosingShutters,
+	/** MovePhase 順の補間移動 (LF-MOD-009/010) */
+	Moving
+};
+
+/** 移動中に Physics を止めた小物 (LF-MOV-009) */
+struct FFloorPausedProp
+{
+	TWeakObjectPtr<UPrimitiveComponent> Body;
+	FVector LinearVelocity = FVector::ZeroVector;
+	FVector AngularVelocity = FVector::ZeroVector;
+};
 
 /**
  * 構造変更の唯一の窓口 (LF-TEC-002)。パズル区画ごとに1つ配置する。
- * Phase 1 で実装予定: 接続グラフ / 到達性 / トランザクション / 占有確認 / 掃引検証。
+ * 検証（PreviewLayout）・トランザクション（RequestApplyLayout → Tick）・接続/電力/扉/通行の再計算を受け持つ。
  */
 UCLASS(Blueprintable)
 class LOSTFLOOR_API AFloorStructureManager : public AActor
@@ -76,6 +99,21 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Structure")
 	FOnFloorLayoutApplied OnLayoutApplied;
 
+	/** 構造変更の開始（入力ロック開始, LF-MOV-014）。BP は演出の開始に使う */
+	UPROPERTY(BlueprintAssignable, Category = "Structure")
+	FOnFloorStructureChangeStarted OnStructureChangeStarted;
+
+	/** 構造変更が失敗して旧配置へ戻した (LF-LAY-008) */
+	UPROPERTY(BlueprintAssignable, Category = "Structure")
+	FOnFloorStructureChangeRolledBack OnStructureChangeRolledBack;
+
+	/** シャッター閉鎖を待つ最大秒数。超えたら失敗としてロールバックする */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Move", meta = (ClampMin = "0.1"))
+	float ShutterTimeout = 5.f;
+
+	/** 次の構造変更を移動途中で失敗させる（lf.Debug.FailNextMove, LF-TST-006） */
+	bool bFailNextMove = false;
+
 	/** 接続・電力・扉・通行を再計算した後（UI・デバッグ表示の更新用） */
 	UPROPERTY(BlueprintAssignable, Category = "Structure")
 	FOnFloorGraphsRecomputed OnGraphsRecomputed;
@@ -120,6 +158,15 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Structure")
 	bool IsStructureChanging() const { return bStructureChanging; }
+
+	UFUNCTION(BlueprintPure, Category = "Structure")
+	EFloorChangeStep GetChangeStep() const { return ChangeStep; }
+
+	/** 最後に適用に成功した Layout（初期状態は None） */
+	UFUNCTION(BlueprintPure, Category = "Structure")
+	FName GetCurrentLayoutId() const { return CurrentLayoutId; }
+
+	virtual void Tick(float DeltaSeconds) override;
 
 	/** ID重複・未設定IDなどのデータ検証 (LF-MOD-012 / LF-TST-001)。エラー件数を返す。 */
 	UFUNCTION(BlueprintCallable, Category = "Structure|Debug")
@@ -190,6 +237,28 @@ protected:
 	struct FFloorGridSpec GetGridSpec() const;
 
 private:
+
+	/** トランザクション: シャッター閉鎖待ち → 移動開始 */
+	void TickClosingShutters(float DeltaSeconds);
+	/** トランザクション: フェーズ内のモジュールを補間し、全フェーズ完了で確定 */
+	void TickMoving(float DeltaSeconds);
+	void BeginMovePhase(int32 PhaseIndex);
+	/** 補間位置（Alpha 0〜1）のモジュールTransform */
+	FTransform EvaluateMoveTransform(const FFloorResolvedMove& Move, float Alpha) const;
+	float GetMoveDuration(const FFloorResolvedMove& Move) const;
+
+	/** 確定: 目標へスナップ → 再計算 → シャッター開 → 入力ロック解除 → OnLayoutApplied */
+	void FinishChange();
+	/** 失敗: 全モジュールを旧配置へ戻して再計算し、入力ロックを解除する (LF-LAY-008) */
+	void RollbackChange(const TCHAR* Reason);
+	/** 移動対象モジュールの状態・小物・入力ロックを元に戻す（確定・ロールバック共通） */
+	void EndChangeCommon();
+
+	/** 移動対象モジュール内の物理小物を止めて Attach する (LF-MOV-009 / LF-MOD-016) */
+	void PausePropsInModule(AFloorModule* Module);
+	void ResumePausedProps();
+
+	void SetPlayerInputLocked(bool bLocked);
 	UPROPERTY(Transient)
 	TMap<FName, TObjectPtr<AFloorModule>> Modules;
 
@@ -207,4 +276,24 @@ private:
 	FFloorZoneSimResult CurrentState;
 
 	bool bStructureChanging = false;
+
+	EFloorChangeStep ChangeStep = EFloorChangeStep::Idle;
+
+	/** 実行中の変更 */
+	UPROPERTY(Transient)
+	TObjectPtr<const UFloorLayoutData> ActiveLayout;
+	FFloorPlacementCheck ActivePlan;
+	TSet<FFloorConnectorKey> ActiveAffectedConnectors;
+	/** 開始時の全移動モジュールの Transform（ロールバック用） */
+	TMap<FName, FTransform> ActiveStartTransforms;
+	TArray<int32> ActivePhases;
+	int32 ActivePhaseIndex = 0;
+	float StepElapsed = 0.f;
+	bool bFailInjectedForActive = false;
+	bool bInputLocked = false;
+	TArray<FFloorPausedProp> PausedProps;
+
+	FName CurrentLayoutId;
+	int32 NextChangeId = 1;
+	int32 ActiveChangeId = 0;
 };
