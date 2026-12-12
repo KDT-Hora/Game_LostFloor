@@ -13,6 +13,7 @@
 #include "Gameplay/FloorInteractionComponent.h"
 #include "Gameplay/FloorScannerComponent.h"
 #include "Gameplay/FloorMapComponent.h"
+#include "Gameplay/FloorRespawnComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Engine/World.h"
@@ -156,6 +157,18 @@ namespace FloorDebug
 			if (UFloorScannerComponent* Scanner = PC ? PC->FindComponentByClass<UFloorScannerComponent>() : nullptr)
 			{
 				Scanner->StartScan();
+			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs CmdFail(TEXT("lf.Player.Fail"),
+		TEXT("lf.Player.Fail [capture] : 重大失敗を起こしてチェックポイントへ戻す（既定は落下）"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+			if (UFloorRespawnComponent* Respawn = PC ? PC->FindComponentByClass<UFloorRespawnComponent>() : nullptr)
+			{
+				const bool bCapture = Args.Num() > 0 && Args[0] == TEXT("capture");
+				UE_LOG(LogFloorStructure, Log, TEXT("[Debug] Fail Accepted=%d"), Respawn->ReportFailure(bCapture ? EFloorFailureKind::Capture : EFloorFailureKind::Fall) ? 1 : 0);
 			}
 		}));
 

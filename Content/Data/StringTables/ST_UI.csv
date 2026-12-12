@@ -112,3 +112,5 @@ MAP_Current,"現在",LF-UI-006
 MAP_After,"変更後（破線枠 = 移動するモジュール）",LF-UI-006
 MAP_AfterRejected,"変更後（実行できません: 現在のまま）",LF-UI-008
 MAP_AfterReset,"変更後: パズル開始時の状態に戻ります",LF-SAV-012
+MSG_ReturnedToCheckpoint,"チェックポイントに戻りました",LF-PLY-009
+MSG_CheckpointReached,"チェックポイントを更新しました",GR-14
