@@ -156,6 +156,36 @@ namespace FloorDebug
 			}
 		}));
 
+	static FAutoConsoleCommandWithWorldAndArgs CmdWalkTo(TEXT("lf.Player.WalkTo"),
+		TEXT("lf.Player.WalkTo <x> <y> [timeout] : 移動入力で (x,y) へ直進する（壁・扉・シャッターで止まる。入力ロック中は動かない）"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+			TWeakObjectPtr<APawn> Pawn = PC ? PC->GetPawn() : nullptr;
+			if (!Pawn.IsValid() || Args.Num() < 2)
+			{
+				return;
+			}
+			const FVector2D Target(FCString::Atof(*Args[0]), FCString::Atof(*Args[1]));
+			const double Deadline = FPlatformTime::Seconds() + (Args.Num() > 2 ? FCString::Atof(*Args[2]) : 8.0);
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Pawn, Target, Deadline](float)
+			{
+				if (!Pawn.IsValid())
+				{
+					return false;
+				}
+				const FVector2D Here(Pawn->GetActorLocation());
+				const bool bArrived = FVector2D::Distance(Here, Target) < 30.f;
+				if (bArrived || FPlatformTime::Seconds() > Deadline)
+				{
+					UE_LOG(LogFloorStructure, Display, TEXT("[lf.Player.WalkTo] Target=(%.0f,%.0f) Result=%s Location=(%.0f,%.0f)"), Target.X, Target.Y, bArrived ? TEXT("Arrived") : TEXT("Stopped"), Here.X, Here.Y);
+					return false;
+				}
+				Pawn->AddMovementInput(FVector((Target - Here).GetSafeNormal(), 0.f));
+				return true;
+			}));
+		}));
+
 	static FAutoConsoleCommandWithWorldAndArgs CmdTeleport(TEXT("lf.Player.Teleport"),
 		TEXT("lf.Player.Teleport <x> <y> [yaw] : プレイヤーを足元位置 (x,y,0) へ移す"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
