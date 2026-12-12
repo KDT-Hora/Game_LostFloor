@@ -108,6 +108,9 @@ protected:
 	/** レベル内の AFloorModule を収集して登録する */
 	void RegisterModules();
 
+	/** 登録モジュールの現在配置を検証用の記述子にする */
+	TArray<struct FFloorModulePlacementDesc> MakePlacementDescs() const;
+
 private:
 	UPROPERTY(Transient)
 	TMap<FName, TObjectPtr<AFloorModule>> Modules;
