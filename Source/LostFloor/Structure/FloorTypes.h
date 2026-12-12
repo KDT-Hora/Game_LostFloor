@@ -184,6 +184,24 @@ struct FFloorZoneSnapshot
 };
 
 /** ValidateZone が検出するデータ不備の種類（LF-DEV-005 / LF-TEC-014 / LF-MOD-012） */
+/** 接続口から見た接続・通行の状態（スキャン表示・構造マップ用, LF-SCN-004 / LF-UI-004/005）。物理接続と通行は別に扱う（GR-02） */
+UENUM(BlueprintType)
+enum class EFloorLinkState : uint8
+{
+	/** 物理的に未接続（相手なし） */
+	Disconnected,
+	/** 物理接続あり・双方向に通行可 */
+	Open,
+	/** 物理接続あり・片方向のみ通行可 */
+	OneWay,
+	/** 物理接続あり・扉が閉じていて通れない */
+	DoorClosed,
+	/** 物理接続あり・電動扉が給電されず通れない（電力ロック） */
+	NoPower,
+	/** 物理接続あり・権限が足りず通れない */
+	AccessLocked
+};
+
 UENUM(BlueprintType)
 enum class EFloorDataIssue : uint8
 {

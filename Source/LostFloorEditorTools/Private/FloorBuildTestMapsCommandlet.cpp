@@ -284,6 +284,10 @@ namespace
 		AFloorModule* MB = Map.Module(Zone, *B.ToString(), FIntVector(1, 0, 0), true, { FIntVector(1, 0, 0) });
 		AFloorModule* MC = Map.Module(Zone, *C.ToString(), FIntVector(2, 1, 0), true, { FIntVector(2, 0, 0), FIntVector(2, 1, 0), FIntVector(2, 2, 0) });
 		AFloorModule* MD = Map.Module(Zone, *D.ToString(), FIntVector(3, 0, 0), false);
+		MA->Purpose = FloorText::Get(TEXT("PURPOSE_Start")); // LF-SCN-003
+		MB->Purpose = FloorText::Get(TEXT("PURPOSE_Corridor"));
+		MC->Purpose = FloorText::Get(TEXT("PURPOSE_Power"));
+		MD->Purpose = FloorText::Get(TEXT("PURPOSE_Control"));
 		Map.Connector(MA, TEXT("E"), East);
 		Map.Connector(MB, TEXT("W"), West);
 		Map.Connector(MB, TEXT("E"), East);

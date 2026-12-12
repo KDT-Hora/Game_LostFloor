@@ -66,6 +66,9 @@ public:
 	FText GetMenuText() const;
 	FText GetObjectiveText() const;
 	FText GetMessageText() const { return MessageText; }
+	/** スキャン中の表示とスキャン結果（UFloorScannerComponent から） */
+	FText GetScanProgressText() const;
+	FText GetScanResultText() const;
 	bool IsAnyStructureChanging() const;
 	bool IsCompleted() const { return bCompleted; }
 
