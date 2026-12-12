@@ -199,7 +199,7 @@ namespace FloorDebug
 			Pawn->TeleportTo(FVector(FCString::Atof(*Args[0]), FCString::Atof(*Args[1]), 100.f), FRotator::ZeroRotator);
 			if (Args.Num() > 2)
 			{
-				PC->SetControlRotation(FRotator(-75.f, FCString::Atof(*Args[2]), 0.f));
+				PC->SetControlRotation(FRotator(-30.f, FCString::Atof(*Args[2]), 0.f));
 			}
 		}));
 

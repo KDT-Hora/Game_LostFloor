@@ -8,6 +8,9 @@
 #include "Blueprint/UserWidget.h"
 #include "LostFloor.h"
 #include "Gameplay/FloorInteractionComponent.h"
+#include "Gameplay/FloorPlayerMovementComponent.h"
+#include "Gameplay/FloorCameraCutawayComponent.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Widgets/Input/SVirtualJoystick.h"
@@ -15,6 +18,8 @@
 ALostFloorPlayerController::ALostFloorPlayerController()
 {
 	Interaction = CreateDefaultSubobject<UFloorInteractionComponent>(TEXT("Interaction"));
+	Movement = CreateDefaultSubobject<UFloorPlayerMovementComponent>(TEXT("Movement"));
+	CameraCutaway = CreateDefaultSubobject<UFloorCameraCutawayComponent>(TEXT("CameraCutaway"));
 }
 
 void ALostFloorPlayerController::BeginPlay()
@@ -67,6 +72,7 @@ void ALostFloorPlayerController::SetupInputComponent()
 		}
 
 		Interaction->SetupInput(InputComponent);
+		Movement->SetupInput(InputComponent);
 	}
 }
 
@@ -79,6 +85,7 @@ bool ALostFloorPlayerController::ShouldUseTouchControls() const
 void ALostFloorPlayerController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
+	Movement->ConfigureCharacter(Cast<ACharacter>(InPawn));
 	if (!bOverrideCamera || !InPawn)
 	{
 		return;
@@ -86,11 +93,12 @@ void ALostFloorPlayerController::OnPossess(APawn* InPawn)
 	if (USpringArmComponent* Boom = InPawn->FindComponentByClass<USpringArmComponent>())
 	{
 		Boom->TargetArmLength = CameraArmLength;
+		Boom->bDoCollisionTest = false; // 遮る壁は切り欠きで見せる（05 Q-24）
 	}
 	if (PlayerCameraManager)
 	{
 		PlayerCameraManager->ViewPitchMin = CameraPitchRange.X;
 		PlayerCameraManager->ViewPitchMax = CameraPitchRange.Y;
 	}
-	SetControlRotation(FRotator(-75.f, InPawn->GetActorRotation().Yaw, 0.f));
+	SetControlRotation(FRotator(InitialCameraPitch, InPawn->GetActorRotation().Yaw, 0.f));
 }
