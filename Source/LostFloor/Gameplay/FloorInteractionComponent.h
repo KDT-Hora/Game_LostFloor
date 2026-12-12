@@ -7,6 +7,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Structure/FloorTypes.h"
+#include "Gameplay/FloorMapView.h"
 #include "FloorInteractionComponent.generated.h"
 
 class AFloorInteractable;
@@ -69,6 +70,20 @@ public:
 	/** スキャン中の表示とスキャン結果（UFloorScannerComponent から） */
 	FText GetScanProgressText() const;
 	FText GetScanResultText() const;
+
+	/** 端末メニューの現在 / 変更後の比較マップ（LF-UI-006 / 05 Q-25） */
+	const FFloorMapViewScene& GetPreviewCurrent() const { return PreviewCurrent; }
+	const FFloorMapViewScene& GetPreviewAfter() const { return PreviewAfter; }
+	const FFloorMapCamera& GetPreviewCamera() const { return PreviewCamera; }
+	/** 選択中の項目に変更後のマップがあるか（初期化項目は無し） */
+	bool HasAfterPreview() const { return bHasAfterPreview; }
+	FText GetPreviewAfterCaption() const;
+	/** 比較マップを作り直す（メニューを開いている間は毎フレーム） */
+	void UpdateMapPreview();
+
+	/** 比較マップ 1 枚の大きさ（px） */
+	static constexpr float PreviewMapWidth = 300.f;
+	static constexpr float PreviewMapHeight = 200.f;
 	bool IsAnyStructureChanging() const;
 	bool IsCompleted() const { return bCompleted; }
 
@@ -109,6 +124,11 @@ protected:
 	float MessageRemaining = 0.f;
 	bool bCompleted = false;
 	bool bMenuIgnoringMove = false;
+
+	FFloorMapViewScene PreviewCurrent;
+	FFloorMapViewScene PreviewAfter;
+	FFloorMapCamera PreviewCamera;
+	bool bHasAfterPreview = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> MappingContext;

@@ -6,6 +6,8 @@
 #include "Gameplay/FloorText.h"
 #include "Gameplay/FloorScannerComponent.h"
 #include "Gameplay/FloorMapComponent.h"
+#include "Gameplay/SFloorStructureMap.h"
+#include "Widgets/SBoxPanel.h"
 #include "Structure/FloorStructureManager.h"
 #include "Structure/FloorLayoutData.h"
 #include "EnhancedInputComponent.h"
@@ -65,9 +67,58 @@ namespace
 				SNew(SBorder).BorderImage(Panel).BorderBackgroundColor(PanelColor).Padding(20.f)
 				.Visibility(Visible([](const UFloorInteractionComponent& C) { return C.IsMenuOpen(); }))
 				[
-					SNew(SBox).MinDesiredWidth(520.f)
+					SNew(SBox).MinDesiredWidth(520.f).MaxDesiredWidth(640.f)
 					[
-						SNew(STextBlock).Font(Font(16)).AutoWrapText(true).Text(TextOf(&UFloorInteractionComponent::GetMenuText))
+						SNew(SVerticalBox)
+						// 現在 / 変更後の比較マップ（LF-UI-006 / LF-UI-007）
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 12.f, 0.f)
+							[
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SNew(STextBlock).Font(Font(12)).Text(FloorText::Get(TEXT("MAP_Current")))
+								]
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SNew(SBorder).BorderImage(Panel).BorderBackgroundColor(FLinearColor(0.01f, 0.015f, 0.03f, 1.f)).Padding(0.f)
+									[
+										SNew(SBox).WidthOverride(UFloorInteractionComponent::PreviewMapWidth).HeightOverride(UFloorInteractionComponent::PreviewMapHeight)
+										[
+											SNew(SFloorStructureMap).ShowLegend(false)
+											.Scene_Lambda([Weak]() { return Weak.IsValid() ? &Weak->GetPreviewCurrent() : nullptr; })
+											.Camera_Lambda([Weak]() { return Weak.IsValid() ? &Weak->GetPreviewCamera() : nullptr; })
+										]
+									]
+								]
+							]
+							+ SHorizontalBox::Slot().AutoWidth()
+							[
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SNew(STextBlock).Font(Font(12)).Text(TextOf(&UFloorInteractionComponent::GetPreviewAfterCaption))
+								]
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SNew(SBorder).BorderImage(Panel).BorderBackgroundColor(FLinearColor(0.01f, 0.015f, 0.03f, 1.f)).Padding(0.f)
+									[
+										SNew(SBox).WidthOverride(UFloorInteractionComponent::PreviewMapWidth).HeightOverride(UFloorInteractionComponent::PreviewMapHeight)
+										[
+											SNew(SFloorStructureMap).ShowLegend(false)
+											.Scene_Lambda([Weak]() { return Weak.IsValid() && Weak->HasAfterPreview() ? &Weak->GetPreviewAfter() : nullptr; })
+											.Camera_Lambda([Weak]() { return Weak.IsValid() ? &Weak->GetPreviewCamera() : nullptr; })
+										]
+									]
+								]
+							]
+						]
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(STextBlock).Font(Font(16)).AutoWrapText(true).Text(TextOf(&UFloorInteractionComponent::GetMenuText))
+						]
 					]
 				]
 			]
@@ -240,6 +291,7 @@ void UFloorInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickT
 		{
 			SelectedIndex = FMath::Clamp(SelectedIndex, 0, FMath::Max(0, Terminal->GetEntryCount() - 1));
 			SelectedPreview = Terminal->PreviewEntry(SelectedIndex);
+			UpdateMapPreview();
 		}
 	}
 }
@@ -357,6 +409,7 @@ void UFloorInteractionComponent::MoveSelection(int32 Delta)
 	const int32 Count = Terminal->GetEntryCount();
 	SelectedIndex = ((SelectedIndex + Delta) % Count + Count) % Count;
 	SelectedPreview = Terminal->PreviewEntry(SelectedIndex);
+	UpdateMapPreview();
 }
 
 void UFloorInteractionComponent::CloseMenu()
@@ -489,4 +542,50 @@ FText UFloorInteractionComponent::GetScanResultText() const
 	}
 	const UFloorScannerComponent* Scanner = GetOwner()->FindComponentByClass<UFloorScannerComponent>();
 	return Scanner ? Scanner->GetResultText() : FText::GetEmpty();
+}
+
+void UFloorInteractionComponent::UpdateMapPreview()
+{
+	const AFloorStructureTerminal* Terminal = MenuTerminal.Get();
+	const AFloorStructureManager* Manager = Terminal ? Terminal->GetManager() : nullptr;
+	if (!Manager)
+	{
+		PreviewCurrent = FFloorMapViewScene();
+		PreviewAfter = FFloorMapViewScene();
+		bHasAfterPreview = false;
+		return;
+	}
+	// 端末は区画の構造データを持つので、探索状態に関係なく区画全体を見せる（05 Q-25）
+	FFloorMapFilter Filter;
+	Filter.bRevealAll = true;
+	Filter.PlayerModule = Manager->GetPlayerModule();
+	auto NoDiscovery = [](FName) { return FFloorModuleDiscovery(); };
+	PreviewCurrent = FFloorMapPresenter::Build(Manager->GetMapState(), NoDiscovery, Filter);
+
+	const UFloorLayoutData* Layout = Terminal->GetEntryLayout(SelectedIndex);
+	bHasAfterPreview = Layout != nullptr && !Terminal->IsResetEntry(SelectedIndex);
+	PreviewAfter = bHasAfterPreview
+		? FFloorMapPresenter::Build(Manager->GetPreviewMapState(Layout), NoDiscovery, Filter)
+		: FFloorMapViewScene();
+
+	if (const APawn* Pawn = GetPawn())
+	{
+		PreviewCurrent.PlayerLocation = Pawn->GetActorLocation() - FVector(0.f, 0.f, Pawn->GetDefaultHalfHeight());
+		PreviewAfter.PlayerLocation = PreviewCurrent.PlayerLocation;
+	}
+	// 両方が同じ縮尺で収まるようにする（比較しやすさ）
+	PreviewCamera = FFloorMapCamera();
+	PreviewCamera.Pitch = 65.f;
+	const FFloorMapViewScene* Scenes[] = { &PreviewCurrent, &PreviewAfter };
+	PreviewCamera.FitToScenes(Scenes, FVector2D(PreviewMapWidth, PreviewMapHeight));
+}
+
+FText UFloorInteractionComponent::GetPreviewAfterCaption() const
+{
+	const AFloorStructureTerminal* Terminal = MenuTerminal.Get();
+	if (Terminal && Terminal->IsResetEntry(SelectedIndex))
+	{
+		return FloorText::Get(TEXT("MAP_AfterReset"));
+	}
+	return FloorText::Get(SelectedPreview.Result == EFloorPreviewResult::NotExecutable ? TEXT("MAP_AfterRejected") : TEXT("MAP_After"));
 }

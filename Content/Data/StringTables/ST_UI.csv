@@ -108,3 +108,7 @@ MAP_LegendCut,"未接続（×）",
 MAP_LegendAnchor,"構造固定（錠・太枠）",LF-UI-007
 MAP_LegendMoves,"移動予定（破線枠）",LF-UI-006
 MAP_LegendPlayer,"現在地（白菱形）",
+MAP_Current,"現在",LF-UI-006
+MAP_After,"変更後（破線枠 = 移動するモジュール）",LF-UI-006
+MAP_AfterRejected,"変更後（実行できません: 現在のまま）",LF-UI-008
+MAP_AfterReset,"変更後: パズル開始時の状態に戻ります",LF-SAV-012
