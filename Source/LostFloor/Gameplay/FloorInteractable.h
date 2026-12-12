@@ -32,6 +32,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interact", meta = (ClampMin = "50"))
 	float InteractRadius = 220.f;
 
+	/** 操作対象が重なったときの優先度。大きい方を選ぶ（LF-PLY-007） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interact")
+	int32 InteractPriority = 0;
+
 	/** 区画の Manager（初回に ZoneId で探してキャッシュ） */
 	UFUNCTION(BlueprintPure, Category = "Interact")
 	AFloorStructureManager* GetManager() const;
@@ -61,4 +65,32 @@ protected:
 	TObjectPtr<UStaticMeshComponent> PanelMesh;
 
 	mutable TWeakObjectPtr<AFloorStructureManager> CachedManager;
+};
+
+/** 操作対象の選び方（LF-PLY-007）: 優先度 → 正面にあるか → 距離 */
+struct FFloorInteractCandidate
+{
+	int32 Priority = 0;
+	/** 向いている方向と対象方向の内積（水平） */
+	float FacingDot = 0.f;
+	float Distance = 0.f;
+
+	/** 正面とみなす内積の下限（約 ±60°） */
+	static constexpr float FacingThreshold = 0.5f;
+
+	bool IsFacing() const { return FacingDot >= FacingThreshold; }
+
+	/** this の方が良い候補か */
+	bool IsBetterThan(const FFloorInteractCandidate& Other) const
+	{
+		if (Priority != Other.Priority)
+		{
+			return Priority > Other.Priority;
+		}
+		if (IsFacing() != Other.IsFacing())
+		{
+			return IsFacing();
+		}
+		return Distance < Other.Distance;
+	}
 };

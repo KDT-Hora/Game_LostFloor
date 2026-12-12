@@ -122,6 +122,7 @@ void UFloorInteractionComponent::BeginPlay()
 
 void UFloorInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	CloseMenu(); // 移動ロックを残さない（LF-PLY-008）
 	if (HudWidget.IsValid() && GetWorld() && GetWorld()->GetGameViewport())
 	{
 		GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(HudWidget.ToSharedRef());
@@ -231,13 +232,16 @@ void UFloorInteractionComponent::UpdateFocus()
 	if (Pawn)
 	{
 		const FVector From = Pawn->GetActorLocation();
-		float BestDist = TNumericLimits<float>::Max();
+		// 向き: プレイヤーが操作しているカメラの向き（なければ Pawn の向き）
+		const AController* Controller = Pawn->GetController();
+		const FVector Facing = FRotator(0.f, Controller ? Controller->GetControlRotation().Yaw : Pawn->GetActorRotation().Yaw, 0.f).Vector();
+		FFloorInteractCandidate BestScore;
 		for (TActorIterator<AFloorInteractable> It(GetWorld()); It; ++It)
 		{
 			AFloorInteractable* Candidate = *It;
 			const FVector To = Candidate->GetActorLocation() + FVector(0.f, 0.f, 90.f);
 			const float Dist = FVector::Dist2D(From, To);
-			if (Dist > Candidate->InteractRadius || FMath::Abs(From.Z - To.Z) > 200.f || Dist >= BestDist)
+			if (Dist > Candidate->InteractRadius || FMath::Abs(From.Z - To.Z) > 200.f)
 			{
 				continue;
 			}
@@ -249,8 +253,15 @@ void UFloorInteractionComponent::UpdateFocus()
 			{
 				continue;
 			}
-			Best = Candidate;
-			BestDist = Dist;
+			FFloorInteractCandidate Score;
+			Score.Priority = Candidate->InteractPriority;
+			Score.FacingDot = FVector::DotProduct(Facing, (To - From).GetSafeNormal2D());
+			Score.Distance = Dist;
+			if (!Best || Score.IsBetterThan(BestScore))
+			{
+				Best = Candidate;
+				BestScore = Score;
+			}
 		}
 	}
 	Focused = Best;
