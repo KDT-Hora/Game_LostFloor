@@ -920,3 +920,53 @@ void AFloorStructureManager::GetModulePower(FName ModuleId, int32& OutNodes, int
 		}
 	}
 }
+
+FFloorMapState AFloorStructureManager::GetMapState() const
+{
+	FFloorMapState State;
+	for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
+	{
+		FFloorMapModule& Entry = State.Modules.AddDefaulted_GetRef();
+		Entry.ModuleId = Pair.Key;
+		GetCurrentPlacement(Pair.Value, Entry.Slot, Entry.YawSteps);
+		Entry.Cells = Pair.Value->GetOccupiedCells(Entry.Slot, Entry.YawSteps);
+		Entry.bMovable = Pair.Value->bIsMovable;
+		Entry.bAnchored = IsAnchored(Pair.Key);
+	}
+	State.BuildLinks(CurrentState);
+	return State;
+}
+
+FFloorMapState AFloorStructureManager::GetPreviewMapState(const UFloorLayoutData* Layout, FFloorValidationResult* OutResult) const
+{
+	FFloorPlacementCheck Check;
+	const FFloorValidationResult Result = EvaluateLayout(Layout, &Check, nullptr);
+	if (OutResult)
+	{
+		*OutResult = Result;
+	}
+
+	// 決まらなかったモジュールは現在位置（固定上書き後の FinalPlacements を優先, LF-UI-006）
+	TMap<FName, TPair<FIntVector, int32>> Final = Check.FinalPlacements;
+	FFloorMapState State;
+	for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
+	{
+		FIntVector Slot;
+		int32 Yaw = 0;
+		GetCurrentPlacement(Pair.Value, Slot, Yaw);
+		const TPair<FIntVector, int32>& Placement = Final.FindOrAdd(Pair.Key, TPair<FIntVector, int32>(Slot, Yaw));
+
+		FFloorMapModule& Entry = State.Modules.AddDefaulted_GetRef();
+		Entry.ModuleId = Pair.Key;
+		Entry.Slot = Placement.Key;
+		Entry.YawSteps = Placement.Value;
+		Entry.Cells = Pair.Value->GetOccupiedCells(Entry.Slot, Entry.YawSteps);
+		Entry.bMovable = Pair.Value->bIsMovable;
+		Entry.bAnchored = IsAnchored(Pair.Key);
+		Entry.bMoves = Check.Moves.ContainsByPredicate([&Pair](const FFloorResolvedMove& Move) { return Move.ModuleId == Pair.Key && Move.bMoves; });
+	}
+	FFloorZoneSimResult Sim;
+	FFloorZoneSimulator::Simulate(GatherSimInput(&Final), Sim);
+	State.BuildLinks(Sim);
+	return State;
+}

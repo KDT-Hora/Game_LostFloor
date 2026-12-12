@@ -9,6 +9,7 @@
 #include "Structure/FloorZoneSimulator.h"
 #include "Facility/FloorDoorTypes.h"
 #include "Structure/FloorPlacementValidator.h"
+#include "Structure/FloorMapTypes.h"
 #include "FloorStructureManager.generated.h"
 
 class AFloorModule;
@@ -227,6 +228,15 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Structure")
 	bool IsModulePhysicallyConnected(FName A, FName B) const;
+
+	/** 現在の安定状態のマップ（LF-UI-004/005/007） */
+	FFloorMapState GetMapState() const;
+
+	/**
+	 * Layout を適用した後のマップ（現在 / 変更後比較, LF-UI-006）。固定上書き後の実際の配置で計算する。
+	 * 検証結果（拒否理由など）を OutResult に返す。Layout が不正で配置が決まらないモジュールは現在位置のまま。
+	 */
+	FFloorMapState GetPreviewMapState(const UFloorLayoutData* Layout, FFloorValidationResult* OutResult = nullptr) const;
 
 	/** 登録済みのモジュール */
 	const TMap<FName, TObjectPtr<AFloorModule>>& GetModules() const { return Modules; }
