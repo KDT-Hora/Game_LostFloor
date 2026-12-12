@@ -135,3 +135,50 @@ struct FFloorValidationResult
 	/** NotExecutable 以外は実行可（DestinationUnreachable は警告付きで実行可, 決定書 §2.3） */
 	bool IsExecutable() const { return Result != EFloorPreviewResult::NotExecutable; }
 };
+
+/** モジュール1つの安定配置 */
+USTRUCT(BlueprintType)
+struct FFloorModuleSnapshot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Snapshot")
+	FIntVector Slot = FIntVector::ZeroValue;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Snapshot")
+	int32 YawSteps = 0;
+};
+
+/**
+ * 区画の安定状態（技術設計書 §9, LF-SAV-003 / LF-SAV-011）。演出途中の中間Transformは含めない。
+ * パズル初期化・ロールバック・チェックポイント（Phase 2-3）で共通に使う。
+ */
+USTRUCT(BlueprintType)
+struct FFloorZoneSnapshot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Snapshot")
+	FName ZoneId;
+
+	/** 最後に適用した Layout（初期状態は None） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Snapshot")
+	FName LayoutId;
+
+	/** 全モジュールのスロット・Yaw */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Snapshot")
+	TMap<FName, FFloorModuleSnapshot> Modules;
+
+	/** 電源・スイッチの ON/OFF（NodeId → On） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Snapshot")
+	TMap<FName, bool> PowerSwitches;
+
+	/** 扉の状態（DoorId → EFloorDoorState の値） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Snapshot")
+	TMap<FName, uint8> Doors;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Snapshot")
+	TArray<FName> AnchoredModules;
+
+	bool IsValid() const { return !ZoneId.IsNone() && Modules.Num() > 0; }
+};

@@ -168,6 +168,21 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** 現在の安定状態を取り出す（技術設計書 §9）。構造変更中は直前の安定状態ではなく無効値を返す */
+	UFUNCTION(BlueprintCallable, Category = "Structure|Snapshot")
+	FFloorZoneSnapshot CaptureSnapshot() const;
+
+	/** 安定状態を復元する。構造変更中・区画違いは false。モジュールは補間せずに置き直す */
+	UFUNCTION(BlueprintCallable, Category = "Structure|Snapshot")
+	bool RestoreSnapshot(const FFloorZoneSnapshot& Snapshot);
+
+	/** パズルを開始状態へ戻す（構造制御端末の「パズルを初期化」, LF-SAV-012） */
+	UFUNCTION(BlueprintCallable, Category = "Structure|Snapshot")
+	bool ResetPuzzle();
+
+	/** BeginPlay 時に取った開始状態 */
+	const FFloorZoneSnapshot& GetInitialSnapshot() const { return InitialSnapshot; }
+
 	/** ID重複・未設定IDなどのデータ検証 (LF-MOD-012 / LF-TST-001)。エラー件数を返す。 */
 	UFUNCTION(BlueprintCallable, Category = "Structure|Debug")
 	int32 ValidateModules() const;
@@ -294,6 +309,7 @@ private:
 	TArray<FFloorPausedProp> PausedProps;
 
 	FName CurrentLayoutId;
+	FFloorZoneSnapshot InitialSnapshot;
 	int32 NextChangeId = 1;
 	int32 ActiveChangeId = 0;
 };
