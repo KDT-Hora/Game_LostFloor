@@ -1,0 +1,436 @@
+// LOST FLOOR - プレイヤーの端末操作・画面表示の状態
+
+#include "Gameplay/FloorInteractionComponent.h"
+#include "Gameplay/FloorInteractable.h"
+#include "Gameplay/FloorTerminals.h"
+#include "Gameplay/FloorText.h"
+#include "Structure/FloorStructureManager.h"
+#include "Structure/FloorLayoutData.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "EngineUtils.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Styling/CoreStyle.h"
+
+namespace
+{
+	/** 既定 HUD（Slate）。表示の中身は UFloorInteractionComponent から毎フレーム引く */
+	TSharedRef<SWidget> MakeDefaultHud(UFloorInteractionComponent* Owner)
+	{
+		TWeakObjectPtr<UFloorInteractionComponent> Weak(Owner);
+		auto Font = [](int32 Size) { return FCoreStyle::GetDefaultFontStyle("Regular", Size); };
+		auto Visible = [Weak](TFunction<bool(const UFloorInteractionComponent&)> Pred)
+		{
+			return TAttribute<EVisibility>::CreateLambda([Weak, Pred]()
+			{
+				return Weak.IsValid() && Pred(*Weak) ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+			});
+		};
+		auto TextOf = [Weak](FText (UFloorInteractionComponent::*Getter)() const)
+		{
+			return TAttribute<FText>::CreateLambda([Weak, Getter]() { return Weak.IsValid() ? ((*Weak).*Getter)() : FText::GetEmpty(); });
+		};
+		const FSlateBrush* Panel = FCoreStyle::Get().GetBrush("WhiteBrush");
+		const FLinearColor PanelColor(0.f, 0.f, 0.f, 0.6f);
+
+		return SNew(SOverlay).Visibility(EVisibility::HitTestInvisible)
+			// 目的
+			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(32.f)
+			[
+				SNew(STextBlock).Font(Font(16)).ShadowOffset(FVector2D(1, 1)).Text(TextOf(&UFloorInteractionComponent::GetObjectiveText))
+			]
+			// 構造変更中 (LF-MOV-014)
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0.f, 32.f)
+			[
+				SNew(SBorder).BorderImage(Panel).BorderBackgroundColor(FLinearColor(0.6f, 0.35f, 0.f, 0.75f)).Padding(16.f, 8.f)
+				.Visibility(Visible([](const UFloorInteractionComponent& C) { return C.IsAnyStructureChanging(); }))
+				[
+					SNew(STextBlock).Font(Font(18)).Text(FloorText::Get(TEXT("UI_StructureChanging")))
+				]
+			]
+			// 構造制御端末のメニュー (LF-LAY-015)
+			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(48.f)
+			[
+				SNew(SBorder).BorderImage(Panel).BorderBackgroundColor(PanelColor).Padding(20.f)
+				.Visibility(Visible([](const UFloorInteractionComponent& C) { return C.IsMenuOpen(); }))
+				[
+					SNew(SBox).MinDesiredWidth(520.f)
+					[
+						SNew(STextBlock).Font(Font(16)).AutoWrapText(true).Text(TextOf(&UFloorInteractionComponent::GetMenuText))
+					]
+				]
+			]
+			// 一時メッセージ
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 160.f)
+			[
+				SNew(STextBlock).Font(Font(18)).ShadowOffset(FVector2D(1, 1)).Text(TextOf(&UFloorInteractionComponent::GetMessageText))
+			]
+			// 操作表示
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 96.f)
+			[
+				SNew(SBorder).BorderImage(Panel).BorderBackgroundColor(PanelColor).Padding(16.f, 8.f)
+				.Visibility(Visible([](const UFloorInteractionComponent& C) { return !C.GetPromptText().IsEmpty(); }))
+				[
+					SNew(STextBlock).Font(Font(18)).Text(TextOf(&UFloorInteractionComponent::GetPromptText))
+				]
+			]
+			// 完了 (LF-PUZ-012)
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[
+				SNew(SBorder).BorderImage(Panel).BorderBackgroundColor(FLinearColor(0.f, 0.25f, 0.1f, 0.7f)).Padding(40.f, 20.f)
+				.Visibility(Visible([](const UFloorInteractionComponent& C) { return C.IsCompleted(); }))
+				[
+					SNew(STextBlock).Font(Font(32)).Justification(ETextJustify::Center)
+					.Text(FText::Format(FText::FromString(TEXT("{0}\n{1}")), FloorText::Get(TEXT("UI_Complete")), FloorText::Get(TEXT("UI_CompleteSub"))))
+				]
+			];
+	}
+}
+
+UFloorInteractionComponent::UFloorInteractionComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+}
+
+APawn* UFloorInteractionComponent::GetPawn() const
+{
+	const APlayerController* PC = Cast<APlayerController>(GetOwner());
+	return PC ? PC->GetPawn() : nullptr;
+}
+
+void UFloorInteractionComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	BindWorldEvents();
+
+	APlayerController* PC = Cast<APlayerController>(GetOwner());
+	if (bShowDefaultHud && PC && PC->IsLocalPlayerController() && GetWorld()->GetGameViewport())
+	{
+		HudWidget = MakeDefaultHud(this);
+		GetWorld()->GetGameViewport()->AddViewportWidgetContent(HudWidget.ToSharedRef(), 10);
+	}
+}
+
+void UFloorInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (HudWidget.IsValid() && GetWorld() && GetWorld()->GetGameViewport())
+	{
+		GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(HudWidget.ToSharedRef());
+	}
+	HudWidget.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
+void UFloorInteractionComponent::BindWorldEvents()
+{
+	for (TActorIterator<AFloorStructureManager> It(GetWorld()); It; ++It)
+	{
+		It->OnLayoutApplied.AddUniqueDynamic(this, &UFloorInteractionComponent::HandleLayoutApplied);
+		It->OnStructureChangeRolledBack.AddUniqueDynamic(this, &UFloorInteractionComponent::HandleRolledBack);
+	}
+	for (TActorIterator<AFloorGoal> It(GetWorld()); It; ++It)
+	{
+		It->OnGoalReached.AddUniqueDynamic(this, &UFloorInteractionComponent::HandleGoalReached);
+	}
+}
+
+void UFloorInteractionComponent::CreateInputObjects()
+{
+	if (MappingContext)
+	{
+		return;
+	}
+	auto MakeAction = [this](const TCHAR* Name)
+	{
+		UInputAction* Action = NewObject<UInputAction>(this, Name);
+		Action->ValueType = EInputActionValueType::Boolean;
+		return Action;
+	};
+	InteractAction = MakeAction(TEXT("IA_Interact"));
+	MenuUpAction = MakeAction(TEXT("IA_MenuUp"));
+	MenuDownAction = MakeAction(TEXT("IA_MenuDown"));
+	CancelAction = MakeAction(TEXT("IA_MenuCancel"));
+
+	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_FloorInteract"));
+	MappingContext->MapKey(InteractAction, EKeys::E);
+	MappingContext->MapKey(InteractAction, EKeys::Gamepad_FaceButton_Left);
+	MappingContext->MapKey(MenuUpAction, EKeys::Up);
+	MappingContext->MapKey(MenuUpAction, EKeys::MouseScrollUp);
+	MappingContext->MapKey(MenuUpAction, EKeys::Gamepad_DPad_Up);
+	MappingContext->MapKey(MenuDownAction, EKeys::Down);
+	MappingContext->MapKey(MenuDownAction, EKeys::MouseScrollDown);
+	MappingContext->MapKey(MenuDownAction, EKeys::Gamepad_DPad_Down);
+	MappingContext->MapKey(CancelAction, EKeys::Q);
+	MappingContext->MapKey(CancelAction, EKeys::Escape);
+	MappingContext->MapKey(CancelAction, EKeys::Gamepad_FaceButton_Right);
+}
+
+void UFloorInteractionComponent::SetupInput(UInputComponent* InputComponent)
+{
+	CreateInputObjects();
+	const APlayerController* PC = Cast<APlayerController>(GetOwner());
+	if (PC && PC->GetLocalPlayer())
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+		{
+			Subsystem->AddMappingContext(MappingContext, 1);
+		}
+	}
+	if (UEnhancedInputComponent* Enhanced = Cast<UEnhancedInputComponent>(InputComponent))
+	{
+		Enhanced->BindAction(InteractAction, ETriggerEvent::Started, this, &UFloorInteractionComponent::Interact);
+		Enhanced->BindAction(MenuUpAction, ETriggerEvent::Started, this, &UFloorInteractionComponent::HandleMenuUp);
+		Enhanced->BindAction(MenuDownAction, ETriggerEvent::Started, this, &UFloorInteractionComponent::HandleMenuDown);
+		Enhanced->BindAction(CancelAction, ETriggerEvent::Started, this, &UFloorInteractionComponent::CloseMenu);
+	}
+}
+
+void UFloorInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	if (MessageRemaining > 0.f)
+	{
+		MessageRemaining -= DeltaTime;
+		if (MessageRemaining <= 0.f)
+		{
+			MessageText = FText::GetEmpty();
+		}
+	}
+
+	UpdateFocus();
+
+	if (AFloorStructureTerminal* Terminal = MenuTerminal.Get())
+	{
+		// 離れた・変更が始まったら閉じる
+		if (Focused.Get() != Terminal)
+		{
+			CloseMenu();
+		}
+		else
+		{
+			SelectedIndex = FMath::Clamp(SelectedIndex, 0, FMath::Max(0, Terminal->GetEntryCount() - 1));
+			SelectedPreview = Terminal->PreviewEntry(SelectedIndex);
+		}
+	}
+}
+
+void UFloorInteractionComponent::UpdateFocus()
+{
+	const APawn* Pawn = GetPawn();
+	AFloorInteractable* Best = nullptr;
+	if (Pawn)
+	{
+		const FVector From = Pawn->GetActorLocation();
+		float BestDist = TNumericLimits<float>::Max();
+		for (TActorIterator<AFloorInteractable> It(GetWorld()); It; ++It)
+		{
+			AFloorInteractable* Candidate = *It;
+			const FVector To = Candidate->GetActorLocation() + FVector(0.f, 0.f, 90.f);
+			const float Dist = FVector::Dist2D(From, To);
+			if (Dist > Candidate->InteractRadius || FMath::Abs(From.Z - To.Z) > 200.f || Dist >= BestDist)
+			{
+				continue;
+			}
+			// 壁越しには操作できない
+			FHitResult Hit;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(FloorInteract), false, Pawn);
+			Params.AddIgnoredActor(Candidate);
+			if (GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params))
+			{
+				continue;
+			}
+			Best = Candidate;
+			BestDist = Dist;
+		}
+	}
+	Focused = Best;
+}
+
+void UFloorInteractionComponent::Interact()
+{
+	APawn* Pawn = GetPawn();
+	APlayerController* PC = Cast<APlayerController>(GetOwner());
+	if (AFloorStructureTerminal* Terminal = MenuTerminal.Get())
+	{
+		FFloorValidationResult Result;
+		const bool bReset = Terminal->IsResetEntry(SelectedIndex);
+		if (Terminal->ExecuteEntry(SelectedIndex, Result))
+		{
+			CloseMenu();
+			if (bReset)
+			{
+				bCompleted = false;
+				ShowMessage(FloorText::Get(TEXT("MSG_PuzzleReset")));
+			}
+		}
+		else
+		{
+			ShowMessage(Result.Reasons.Num() > 0 ? FloorText::ForEnum(TEXT("REASON_"), Result.Reasons[0]) : FloorText::Get(TEXT("MSG_Rejected")));
+		}
+		return;
+	}
+
+	AFloorInteractable* Target = Focused.Get();
+	if (!Target)
+	{
+		return;
+	}
+	if (!Target->CanInteract(Pawn))
+	{
+		const AFloorStructureManager* Manager = Target->GetManager();
+		if (Manager && Manager->IsStructureChanging())
+		{
+			ShowMessage(FloorText::Get(TEXT("MSG_PowerBusy")));
+		}
+		return;
+	}
+	if (Target->OpensMenu())
+	{
+		MenuTerminal = Cast<AFloorStructureTerminal>(Target);
+		SelectedIndex = 0;
+		if (PC && !bMenuIgnoringMove)
+		{
+			PC->SetIgnoreMoveInput(true);
+			bMenuIgnoringMove = true;
+		}
+		return;
+	}
+	const FText Feedback = Target->Interact(PC);
+	if (!Feedback.IsEmpty())
+	{
+		ShowMessage(Feedback);
+	}
+}
+
+void UFloorInteractionComponent::MoveSelection(int32 Delta)
+{
+	const AFloorStructureTerminal* Terminal = MenuTerminal.Get();
+	if (!Terminal || Terminal->GetEntryCount() == 0)
+	{
+		return;
+	}
+	const int32 Count = Terminal->GetEntryCount();
+	SelectedIndex = ((SelectedIndex + Delta) % Count + Count) % Count;
+	SelectedPreview = Terminal->PreviewEntry(SelectedIndex);
+}
+
+void UFloorInteractionComponent::CloseMenu()
+{
+	MenuTerminal.Reset();
+	if (bMenuIgnoringMove)
+	{
+		if (APlayerController* PC = Cast<APlayerController>(GetOwner()))
+		{
+			PC->SetIgnoreMoveInput(false);
+		}
+		bMenuIgnoringMove = false;
+	}
+}
+
+void UFloorInteractionComponent::ShowMessage(const FText& Text)
+{
+	MessageText = Text;
+	MessageRemaining = MessageDuration;
+}
+
+bool UFloorInteractionComponent::IsAnyStructureChanging() const
+{
+	for (TActorIterator<AFloorStructureManager> It(GetWorld()); It; ++It)
+	{
+		if (It->IsStructureChanging())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+FText UFloorInteractionComponent::GetPromptText() const
+{
+	const AFloorInteractable* Target = Focused.Get();
+	if (!Target || IsMenuOpen() || !Target->CanInteract(GetPawn()))
+	{
+		return FText::GetEmpty();
+	}
+	return FText::Format(FloorText::Get(TEXT("UI_Prompt")), Target->GetPromptLabel());
+}
+
+FText UFloorInteractionComponent::GetObjectiveText() const
+{
+	for (TActorIterator<AFloorGoal> It(GetWorld()); It; ++It)
+	{
+		if (!It->ObjectiveText.IsEmpty())
+		{
+			return It->ObjectiveText;
+		}
+	}
+	return FText::GetEmpty();
+}
+
+FText UFloorInteractionComponent::GetMenuText() const
+{
+	const AFloorStructureTerminal* Terminal = MenuTerminal.Get();
+	if (!Terminal)
+	{
+		return FText::GetEmpty();
+	}
+	const AFloorStructureManager* Manager = Terminal->GetManager();
+	TArray<FText> Lines;
+	Lines.Add(Terminal->DisplayName);
+	Lines.Add(FloorText::Get(TEXT("UI_MenuHelp")));
+	Lines.Add(FText::GetEmpty());
+	for (int32 i = 0; i < Terminal->GetEntryCount(); ++i)
+	{
+		const UFloorLayoutData* Layout = Terminal->GetEntryLayout(i);
+		const bool bCurrent = Layout && Manager && Manager->GetCurrentLayoutId() == Layout->LayoutId;
+		Lines.Add(FText::Format(FText::FromString(TEXT("{0} {1} {2}")),
+			FText::FromString(i == SelectedIndex ? TEXT("▶") : TEXT("  ")), Terminal->GetEntryLabel(i),
+			bCurrent ? FloorText::Get(TEXT("UI_MenuCurrent")) : FText::GetEmpty()));
+	}
+	Lines.Add(FText::GetEmpty());
+
+	const FFloorValidationResult& Preview = SelectedPreview;
+	Lines.Add(FText::Format(FloorText::Get(TEXT("UI_MenuPreview")), FloorText::ForEnum(TEXT("PREVIEW_"), Preview.Result)));
+	for (const EFloorRejectReason Reason : Preview.Reasons)
+	{
+		Lines.Add(FText::Format(FloorText::Get(TEXT("UI_MenuReason")), FloorText::ForEnum(TEXT("REASON_"), Reason)));
+	}
+	for (const FName& Id : Preview.UnreachableDestinations)
+	{
+		Lines.Add(FText::Format(FloorText::Get(TEXT("UI_MenuUnreachable")), FloorText::ForModule(Id)));
+	}
+	for (const FName& Id : Preview.LockedDestinations)
+	{
+		Lines.Add(FText::Format(FloorText::Get(TEXT("UI_MenuLocked")), FloorText::ForModule(Id)));
+	}
+	for (const FName& Id : Preview.IsolatedModules)
+	{
+		Lines.Add(FText::Format(FloorText::Get(TEXT("UI_MenuIsolated")), FloorText::ForModule(Id)));
+	}
+	return FText::Join(FText::FromString(TEXT("\n")), Lines);
+}
+
+void UFloorInteractionComponent::HandleLayoutApplied(const UFloorLayoutData* Layout)
+{
+	ShowMessage(FloorText::Get(TEXT("MSG_LayoutApplied")));
+}
+
+void UFloorInteractionComponent::HandleRolledBack(const UFloorLayoutData* Layout)
+{
+	ShowMessage(FloorText::Get(TEXT("MSG_RolledBack")));
+}
+
+void UFloorInteractionComponent::HandleGoalReached(AFloorGoal* Goal)
+{
+	bCompleted = true;
+}

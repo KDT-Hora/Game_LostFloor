@@ -1,0 +1,68 @@
+Key,SourceString,Comment
+UI_Prompt,"[E] {0}",インタラクト表示。{0}=対象名
+UI_StructureChanging,"構造変更中… 移動・操作はロックされています",LF-MOV-014
+UI_MenuHelp,"[↑/↓] 選択   [E] 実行   [Q] 閉じる",構造制御端末の操作説明
+UI_MenuPreview,"プレビュー: {0}",LF-LAY-015
+UI_MenuReason,"・{0}",拒否理由の行
+UI_MenuUnreachable,"・{0} へは到達できません",LF-LAY-006
+UI_MenuLocked,"・{0} は接続されますがロック中です（電力・権限）",ConnectedButLocked の理由
+UI_MenuIsolated,"・警告: {0} が孤立します",LF-CON-012
+UI_MenuCurrent,"（現在の配置）",適用中の Layout に付ける
+UI_PowerState,"{0}: {1}",電源端末の状態表示。{0}=名前 {1}=ON/OFF
+UI_On,"ON",
+UI_Off,"OFF",
+UI_Complete,"パズル完了",LF-PUZ-012
+UI_CompleteSub,"制御室 D に到達しました",
+PREVIEW_Executable,"実行可能",
+PREVIEW_NotExecutable,"実行不可",
+PREVIEW_ConnectedButLocked,"接続済み・ロック中",
+PREVIEW_DestinationUnreachable,"目的地未到達",
+REASON_None,"なし",
+REASON_AlreadyMoving,"構造変更中です",
+REASON_NoPermission,"この端末では選択できません",
+REASON_NoPower,"電力が不足しています",
+REASON_PlayerOccupied,"移動するモジュールの中にいます",LF-MOV-002
+REASON_BoundaryOccupied,"接続口の近くにいます。離れてください",LF-MOV-001
+REASON_NonTransportableOccupant,"移送できない対象がいます",
+REASON_FinalPlacementOverlap,"移動後の配置が重なります",
+REASON_SweptVolumeCollision,"移動経路が他の構造と交差します",
+REASON_AnchorConflict,"固定中のモジュールと競合します",
+REASON_InvalidData,"構造データが不正です",
+MSG_LayoutApplied,"構造変更が完了しました",
+MSG_RolledBack,"構造変更に失敗したため元に戻しました",LF-LAY-008
+MSG_Rejected,"構造変更を実行できません",
+MSG_PuzzleReset,"パズルを初期化しました",LF-SAV-012
+MSG_PowerOn,"電源を投入しました",
+MSG_PowerOff,"電源を切りました",
+MSG_PowerBusy,"構造変更中は操作できません",LF-PWR-008
+TERM_A01P01_STRUCT,"構造制御端末",TERM_A_STRUCT
+TERM_A01P01_POWER,"電源端末",TERM_C_POWER
+TERM_Reset,"パズルを初期化",LF-SAV-012
+LAYOUT_A01P01_P0,"P0 現在の配置",A01P01_P0_CURRENT
+LAYOUT_A01P01_P1,"P1 経路を開く（C を南へ）",A01P01_P1_ROUTE_OPEN
+LAYOUT_A01P01_P2,"P2 経路を閉じる（C を北へ）",A01P01_P2_ROUTE_CLOSED
+MODULE_A01P01_A_START,"A 開始室",
+MODULE_A01P01_B_CORRIDOR,"B 通路",
+MODULE_A01P01_C_POWER,"C 電源室",
+MODULE_A01P01_D_CONTROL,"D 制御室",
+OBJ_A01P01,"目的: 制御室 D へ到達する",LF-PUZ-012
+TEST_Layout,"テスト用 Layout",テストマップ共通
+TEST_Terminal,"テスト端末",テストマップ共通
+TEST_Switch,"テスト用スイッチ",テストマップ共通
+UI_AnchorState,"固定: {0} [{1}]",構造固定端末
+UI_Anchored,"固定中",
+UI_Free,"非固定",
+MSG_Anchored,"{0} を固定しました",LF-ANC-004
+MSG_AnchorReleased,"{0} の固定を解除しました",
+MSG_AnchorRefused,"固定できません（上限 {0} 件・構造変更中は不可）",LF-ANC-006
+TEST_AnchorM1,"構造固定端末（M1）",Lvl_Test_Anchor
+TEST_AnchorM3,"構造固定端末（M3）",Lvl_Test_Anchor
+TEST_Source,"電源",Lvl_Test_Power
+LAYOUT_TANC_A,"A: M1 を北へ / M3 を東へ",Lvl_Test_Anchor
+LAYOUT_TANC_B,"B: M2 を西へ / M1・M3 を戻す",Lvl_Test_Anchor
+LAYOUT_TSWP_Same,"交差（同じフェーズ・拒否される）",Lvl_Test_Sweep
+LAYOUT_TSWP_Phased,"交差（フェーズ分割）",Lvl_Test_Sweep
+LAYOUT_TSWP_Back,"元に戻す",Lvl_Test_Sweep
+LAYOUT_TSWP_Static,"静止モジュールを通過（拒否される）",Lvl_Test_Sweep
+LAYOUT_TPWR_Connect,"中継モジュールを接続",Lvl_Test_Power
+LAYOUT_TPWR_Disconnect,"中継モジュールを切断",Lvl_Test_Power

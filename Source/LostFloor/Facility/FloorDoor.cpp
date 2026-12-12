@@ -112,6 +112,7 @@ void AFloorDoor::SetState(EFloorDoorState NewState)
 	if (State != NewState)
 	{
 		State = NewState;
+		UE_LOG(LogFloorStructure, Log, TEXT("[Door] Door=%s State=%s"), *DoorId.ToString(), *StaticEnum<EFloorDoorState>()->GetNameStringByValue((int64)NewState));
 		OnDoorStateChanged.Broadcast(this, NewState);
 		K2_OnStateChanged(NewState);
 	}

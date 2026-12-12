@@ -9,6 +9,7 @@
 #include "FloorModule.generated.h"
 
 class UFloorConnectorComponent;
+class UInstancedStaticMeshComponent;
 
 /**
  * 施設を構成する部屋・通路の基本単位。種別は固定/移動の2種類のみ (GR-03 / LF-MOD-002)。
@@ -62,6 +63,25 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module|Move", meta = (EditCondition = "bIsMovable"))
 	bool bAllowEnemyTransport = true;
 
+	/** ブロックアウト用の床・壁を自動生成する（接続口の位置に開口, 決定書 §6）。本番メッシュに差し替えるときは false */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module|Blockout")
+	bool bGenerateBlockout = true;
+
+	/** 天井も生成する（俯瞰で確認しやすいよう既定は無し） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module|Blockout", meta = (EditCondition = "bGenerateBlockout"))
+	bool bGenerateCeiling = false;
+
+	/** 壁の色。A=0 なら固定=灰 / 移動=青 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module|Blockout", meta = (EditCondition = "bGenerateBlockout"))
+	FLinearColor BlockoutColor = FLinearColor(0.f, 0.f, 0.f, 0.f);
+
+	/** ブロックアウトを作り直す（接続口を足した後など） */
+	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Module|Blockout")
+	void RebuildBlockout();
+
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void BeginPlay() override;
+
 	UFUNCTION(BlueprintPure, Category = "Module")
 	EFloorModuleState GetModuleState() const { return ModuleState; }
 
@@ -95,6 +115,12 @@ public:
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Module")
 	TObjectPtr<USceneComponent> ModuleRoot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Module|Blockout")
+	TObjectPtr<UInstancedStaticMeshComponent> BlockoutFloor;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Module|Blockout")
+	TObjectPtr<UInstancedStaticMeshComponent> BlockoutWalls;
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Module")
 	EFloorModuleState ModuleState = EFloorModuleState::Normal;

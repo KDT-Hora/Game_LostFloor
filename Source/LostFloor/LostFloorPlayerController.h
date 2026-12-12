@@ -8,6 +8,7 @@
 
 class UInputMappingContext;
 class UUserWidget;
+class UFloorInteractionComponent;
 
 /**
  *  Basic PlayerController class for a third person game
@@ -17,7 +18,24 @@ UCLASS(abstract)
 class ALostFloorPlayerController : public APlayerController
 {
 	GENERATED_BODY()
-	
+
+public:
+	ALostFloorPlayerController();
+
+	/** 端末操作と HUD（LF-PUZ-015/016, LF-LAY-015） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LostFloor")
+	TObjectPtr<UFloorInteractionComponent> Interaction;
+
+	/** 見下ろしカメラ: 壁（高さ400）越しに構造変化が見えるよう、アーム長とピッチ範囲を上書きする（ブロックアウト用, 05_仕様確認事項 Q-20） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LostFloor|Camera")
+	bool bOverrideCamera = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LostFloor|Camera", meta = (EditCondition = "bOverrideCamera"))
+	float CameraArmLength = 900.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LostFloor|Camera", meta = (EditCondition = "bOverrideCamera"))
+	FVector2D CameraPitchRange = FVector2D(-88.f, -62.f);
+
 protected:
 
 	/** Input Mapping Contexts */
@@ -42,6 +60,8 @@ protected:
 
 	/** Gameplay initialization */
 	virtual void BeginPlay() override;
+
+	virtual void OnPossess(APawn* InPawn) override;
 
 	/** Input mapping context setup */
 	virtual void SetupInputComponent() override;

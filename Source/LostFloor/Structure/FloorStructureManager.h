@@ -96,6 +96,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Anchor", meta = (ClampMin = "1", ClampMax = "2"))
 	int32 MaxAnchorCount = 1;
 
+	/** BeginPlay で ValidateZone を実行する（故意に不正な Layout を置くテストマップでは false） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Debug")
+	bool bValidateOnBeginPlay = true;
+
 	UPROPERTY(BlueprintAssignable, Category = "Structure")
 	FOnFloorLayoutApplied OnLayoutApplied;
 
