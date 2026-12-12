@@ -6,10 +6,12 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Structure/FloorTypes.h"
+#include "Structure/FloorZoneSimulator.h"
 #include "FloorStructureManager.generated.h"
 
 class AFloorModule;
 class UFloorLayoutData;
+class UFloorPowerNodeComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFloorLayoutApplied, const UFloorLayoutData*, Layout);
 
@@ -102,21 +104,64 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Structure|Debug")
 	int32 ValidateModules() const;
 
+	/** プレイヤーのいるモジュール（現在配置のセルで判定）。モジュール外なら None */
+	UFUNCTION(BlueprintPure, Category = "Structure")
+	FName GetPlayerModule() const;
+
+	/**
+	 * 電源・スイッチの ON/OFF を切り替え、電力 → 扉 → 通行を再計算する（技術設計書 §5.3, LF-PWR-002/005）。
+	 * 構造変更中は false（LF-PWR-008: 確定後に一括更新）。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Structure|Power")
+	bool SetPowerNodeOn(FName NodeId, bool bOn);
+
+	UFUNCTION(BlueprintPure, Category = "Structure|Power")
+	bool IsPowerNodePowered(FName NodeId) const;
+
+	UFUNCTION(BlueprintPure, Category = "Structure|Power")
+	UFloorPowerNodeComponent* FindPowerNode(FName NodeId) const;
+
+	/** 現在の安定状態での通行到達性 */
+	UFUNCTION(BlueprintPure, Category = "Structure")
+	bool IsModuleReachable(FName From, FName To) const;
+
+	UFUNCTION(BlueprintPure, Category = "Structure")
+	bool IsModulePhysicallyConnected(FName A, FName B) const;
+
+	/** 現在の安定状態の計算結果（デバッグ描画・テスト用） */
+	const FFloorZoneSimResult& GetCurrentState() const { return CurrentState; }
+
+	/** 現在配置で接続 → 電力 → 扉 → 通行を再計算し、各コンポーネントへ反映する */
+	void RecomputeGraphs();
+
 protected:
 	virtual void BeginPlay() override;
 
-	/** レベル内の AFloorModule を収集して登録する */
+	/** レベル内の AFloorModule と所属する電力ノードを収集して登録する */
 	void RegisterModules();
 
 	/** 登録モジュールの現在配置を検証用の記述子にする */
 	TArray<struct FFloorModulePlacementDesc> MakePlacementDescs() const;
+
+	/**
+	 * 計算入力を集める。FinalPlacements を渡すとその配置へ動かした場合の座標に変換する（プレビュー, 技術設計書 §4-9）。
+	 */
+	FFloorZoneSimInput GatherSimInput(const TMap<FName, TPair<FIntVector, int32>>* FinalPlacements) const;
+
+	/** モジュールを指定スロット・Yaw に置いたときのワールドTransform */
+	FTransform MakeModuleTransform(const FIntVector& Slot, int32 YawSteps) const;
 
 private:
 	UPROPERTY(Transient)
 	TMap<FName, TObjectPtr<AFloorModule>> Modules;
 
 	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<UFloorPowerNodeComponent>> PowerNodes;
+
+	UPROPERTY(Transient)
 	TSet<FName> AnchoredModules;
+
+	FFloorZoneSimResult CurrentState;
 
 	bool bStructureChanging = false;
 };

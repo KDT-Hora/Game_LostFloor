@@ -75,6 +75,23 @@ public:
 	/** Actor 自身か、Attach 先を辿って最初に見つかったモジュール（モジュール所属の設備判定, LF-MOD-016 / Q-18） */
 	static AFloorModule* FindOwningModule(const AActor* Actor);
 
+	/** モジュール自身と Attach された全Actor（再帰）が持つ T 型コンポーネント（所属設備, 決定書 §7） */
+	template <typename T>
+	TArray<T*> GetComponentsInModule() const
+	{
+		TArray<T*> Result;
+		GetComponents<T>(Result);
+		TArray<AActor*> Attached;
+		GetAttachedActors(Attached, true, true);
+		for (const AActor* Actor : Attached)
+		{
+			TArray<T*> Components;
+			Actor->GetComponents<T>(Components);
+			Result.Append(Components);
+		}
+		return Result;
+	}
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Module")
 	TObjectPtr<USceneComponent> ModuleRoot;
