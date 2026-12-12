@@ -54,11 +54,14 @@ bash tools/run_tests.sh LostFloor.Smoke # 絞り込み
 
 エディタ内では「ツール → テスト自動化（Session Frontend）」から `LostFloor` を選んで実行できます。
 
-## 遊び方（Phase 1 プロトタイプ）
+## 遊び方（Phase 2 プロトタイプ）
 
 エディタで `Content/Levels/Test/Lvl_Test_Core4` を開いて Play（起動マップに設定済み）。初期パズル A01P01 です。
 
-1. 開始室 A の構造制御端末で **E** → **↑↓** で「P1 経路を開く」を選び **E**（プレビューに「接続済み・ロック中」）
+操作: WASD 移動 / 左 Shift 走る / C しゃがむ / **E** 端末 / **F** スキャン / **M** 構造マップ（パッドにも対応）。
+2 階層の構造マップは `Lvl_Test_MapUI` で確認できます。
+
+1. 開始室 A の構造制御端末で **E** → **↑↓** で「P1 経路を開く」を選び **E**（現在 / 変更後の比較マップと、プレビュー「接続済み・ロック中」が出る）
 2. 動いた電源室 C の電源端末で **E**（制御室 D の扉が開く）
 3. D に入るとクリア。端末の「パズルを初期化」でやり直し
 
@@ -75,7 +78,7 @@ Source/LostFloor/       C++（構造・接続・電力・検証など。LF-TEC-0
   Structure/            構造システム（Manager / Module / Connector / LayoutData）
   Power/                電力（Power Graph / PowerNodeComponent）
   Facility/             扉（AFloorDoor と開閉規則）
-  Gameplay/             端末・到達判定・操作と HUD・String Table 参照（プロトタイプ, 05 Q-20）
+  Gameplay/             移動・カメラ・端末・スキャン・構造マップ・チェックポイント復帰・HUD・String Table 参照（05 Q-20）
   Debug/                lf.* コンソールコマンドとデバッグ描画（Shipping 除外）
 Content/                アセット（LF-DEV-002）
   Core/                 GameMode・共通Blueprint
@@ -120,7 +123,7 @@ C++クラスは構造システムを `Floor` 接頭辞（`AFloorStructureManager
 | 準備 | プロジェクト作成・Git/LFS・フォルダ/命名規約・コアクラス骨組み | ✅ 完了 |
 | 着工前ゲート | 固定上書き・初期パズル電力状態・論理寸法などの確定（LF-PLN-013） | ✅ 完了（仕様確認事項 Q-01〜18 承認済み、Q-19 のみ確認待ち） |
 | Phase 1 | 技術検証: 接続判定・到達性・トランザクション・占有確認（4モジュールのコア試作） | ✅ [受入テスト結果](docs/phase1/受入テスト結果.md) |
-| Phase 2 | プレイヤー基本操作・構造マップ/端末プレビューUI | 🔄 [実装計画](docs/design/06_Phase2_実装計画.md) |
+| Phase 2 | プレイヤー基本操作・構造マップ/端末プレビューUI | ✅ [受入テスト結果](docs/phase2/受入テスト結果.md)（[実装計画](docs/design/06_Phase2_実装計画.md)） |
 | Phase 3 | 縦切り: MAINTENANCE区画を導入〜クリアまで + ユーザーテスト | ⬜ |
 | Phase 4 | システム拡張・RESIDENTIAL / INDUSTRIAL / ARCHIVE 制作 | ⬜ |
 | Phase 5 | 演出・環境の仕上げ / 品質保証 | ⬜ |

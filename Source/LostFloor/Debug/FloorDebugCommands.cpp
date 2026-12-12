@@ -236,7 +236,7 @@ namespace FloorDebug
 		}));
 
 	static FAutoConsoleCommandWithWorldAndArgs CmdTeleport(TEXT("lf.Player.Teleport"),
-		TEXT("lf.Player.Teleport <x> <y> [yaw] : プレイヤーを足元位置 (x,y,0) へ移す"),
+		TEXT("lf.Player.Teleport <x> <y> [yaw] [z] : プレイヤーを足元位置 (x,y,z) へ移す（z の既定は 0）"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
@@ -245,7 +245,8 @@ namespace FloorDebug
 			{
 				return;
 			}
-			Pawn->TeleportTo(FVector(FCString::Atof(*Args[0]), FCString::Atof(*Args[1]), 100.f), FRotator::ZeroRotator);
+			const float FootZ = Args.Num() > 3 ? FCString::Atof(*Args[3]) : 0.f;
+			Pawn->TeleportTo(FVector(FCString::Atof(*Args[0]), FCString::Atof(*Args[1]), FootZ + 100.f), FRotator::ZeroRotator);
 			if (Args.Num() > 2)
 			{
 				PC->SetControlRotation(FRotator(-30.f, FCString::Atof(*Args[2]), 0.f));
