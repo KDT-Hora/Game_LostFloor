@@ -18,6 +18,7 @@ void FFloorZoneSimulator::Simulate(const FFloorZoneSimInput& Input, FFloorZoneSi
 {
 	// 1. 物理接続（通行可否を無視）
 	Out.Connectors = Input.Connectors;
+	Out.Doors = Input.Doors;
 	for (FFloorConnectorDesc& Desc : Out.Connectors)
 	{
 		Desc.bPassable = true;
@@ -104,6 +105,70 @@ FFloorReachability FFloorZoneSimulator::Classify(const FFloorZoneSimResult& Sim,
 	else if (Out.LockedDestinations.Num() > 0)
 	{
 		Out.Result = EFloorPreviewResult::ConnectedButLocked;
+	}
+	return Out;
+}
+
+FFloorConnectorStatus FFloorZoneSimResult::DescribeConnector(int32 Index) const
+{
+	FFloorConnectorStatus Status;
+	if (!Connectors.IsValidIndex(Index))
+	{
+		return Status;
+	}
+	const FFloorConnectorDesc& Self = Connectors[Index];
+	Status.ModuleId = Self.ModuleId;
+	Status.ConnectorId = Self.ConnectorId;
+	Status.Location = Self.Location;
+	const int32 Partner = Physical.GetConnectedPartner(Index);
+	if (Partner == INDEX_NONE)
+	{
+		Status.State = EFloorLinkState::Disconnected;
+		return Status;
+	}
+	const FFloorConnectorDesc& Other = Connectors[Partner];
+	Status.PartnerModule = Other.ModuleId;
+	Status.PartnerConnector = Other.ConnectorId;
+
+	// どちらかの側の扉が閉じていれば、その理由（電力 / 権限 / 閉）
+	for (const FFloorDoorDesc& Door : Doors)
+	{
+		const bool bOnSelf = Door.ModuleId == Self.ModuleId && Door.ConnectorId == Self.ConnectorId;
+		const bool bOnOther = Door.ModuleId == Other.ModuleId && Door.ConnectorId == Other.ConnectorId;
+		const EFloorDoorState* State = DoorStates.Find(Door.DoorId);
+		if ((!bOnSelf && !bOnOther) || !State || FFloorDoorRules::IsPassable(Door.Type, *State))
+		{
+			continue;
+		}
+		Status.DoorId = Door.DoorId;
+		if (*State == EFloorDoorState::Locked)
+		{
+			Status.State = EFloorLinkState::AccessLocked;
+		}
+		else if (Door.Type == EFloorDoorType::Powered && !Power.IsPowered(Door.PowerConsumerNodeId))
+		{
+			Status.State = EFloorLinkState::NoPower;
+		}
+		else
+		{
+			Status.State = EFloorLinkState::DoorClosed;
+		}
+		return Status;
+	}
+
+	const bool bForward = Traversal.CanTraverseDirect(Self.ModuleId, Other.ModuleId);
+	const bool bBackward = Traversal.CanTraverseDirect(Other.ModuleId, Self.ModuleId);
+	Status.State = (bForward && bBackward) ? EFloorLinkState::Open : ((bForward || bBackward) ? EFloorLinkState::OneWay : EFloorLinkState::DoorClosed);
+	return Status;
+}
+
+TArray<FFloorConnectorStatus> FFloorZoneSimResult::DescribeConnectors() const
+{
+	TArray<FFloorConnectorStatus> Out;
+	Out.Reserve(Connectors.Num());
+	for (int32 I = 0; I < Connectors.Num(); ++I)
+	{
+		Out.Add(DescribeConnector(I));
 	}
 	return Out;
 }

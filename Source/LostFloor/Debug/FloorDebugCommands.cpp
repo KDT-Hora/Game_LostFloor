@@ -11,6 +11,7 @@
 #include "Structure/FloorOccupancy.h"
 #include "Power/FloorPowerNodeComponent.h"
 #include "Gameplay/FloorInteractionComponent.h"
+#include "Gameplay/FloorScannerComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Engine/World.h"
@@ -143,6 +144,17 @@ namespace FloorDebug
 			{
 				Interaction->UpdateFocus();
 				Interaction->Interact();
+			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs CmdScan(TEXT("lf.Player.Scan"),
+		TEXT("lf.Player.Scan : スキャンキー(F)と同じ"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+			if (UFloorScannerComponent* Scanner = PC ? PC->FindComponentByClass<UFloorScannerComponent>() : nullptr)
+			{
+				Scanner->StartScan();
 			}
 		}));
 

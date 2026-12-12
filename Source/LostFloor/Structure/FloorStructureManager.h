@@ -228,6 +228,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Structure")
 	bool IsModulePhysicallyConnected(FName A, FName B) const;
 
+	/** 登録済みのモジュール */
+	const TMap<FName, TObjectPtr<AFloorModule>>& GetModules() const { return Modules; }
+
+	/** 現在の安定状態での全接続口の状態（スキャン表示・構造マップ用, LF-SCN-004 / LF-UI-004/005） */
+	TArray<FFloorConnectorStatus> GetConnectorStatuses() const { return CurrentState.DescribeConnectors(); }
+
+	/** モジュールの稼働状態（LF-SCN-003）: 電力ノードの数と、そのうち給電されている数 */
+	void GetModulePower(FName ModuleId, int32& OutNodes, int32& OutPowered) const;
+
 	/** 現在の安定状態の計算結果（デバッグ描画・テスト用） */
 	const FFloorZoneSimResult& GetCurrentState() const { return CurrentState; }
 

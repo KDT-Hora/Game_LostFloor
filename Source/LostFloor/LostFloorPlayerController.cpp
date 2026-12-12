@@ -10,6 +10,7 @@
 #include "Gameplay/FloorInteractionComponent.h"
 #include "Gameplay/FloorPlayerMovementComponent.h"
 #include "Gameplay/FloorCameraCutawayComponent.h"
+#include "Gameplay/FloorScannerComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -20,6 +21,7 @@ ALostFloorPlayerController::ALostFloorPlayerController()
 	Interaction = CreateDefaultSubobject<UFloorInteractionComponent>(TEXT("Interaction"));
 	Movement = CreateDefaultSubobject<UFloorPlayerMovementComponent>(TEXT("Movement"));
 	CameraCutaway = CreateDefaultSubobject<UFloorCameraCutawayComponent>(TEXT("CameraCutaway"));
+	Scanner = CreateDefaultSubobject<UFloorScannerComponent>(TEXT("Scanner"));
 }
 
 void ALostFloorPlayerController::BeginPlay()
@@ -73,6 +75,7 @@ void ALostFloorPlayerController::SetupInputComponent()
 
 		Interaction->SetupInput(InputComponent);
 		Movement->SetupInput(InputComponent);
+		Scanner->SetupInput(InputComponent);
 	}
 }
 

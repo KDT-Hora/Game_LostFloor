@@ -4,6 +4,7 @@
 #include "Gameplay/FloorInteractable.h"
 #include "Gameplay/FloorTerminals.h"
 #include "Gameplay/FloorText.h"
+#include "Gameplay/FloorScannerComponent.h"
 #include "Structure/FloorStructureManager.h"
 #include "Structure/FloorLayoutData.h"
 #include "EnhancedInputComponent.h"
@@ -68,6 +69,23 @@ namespace
 						SNew(STextBlock).Font(Font(16)).AutoWrapText(true).Text(TextOf(&UFloorInteractionComponent::GetMenuText))
 					]
 				]
+			]
+			// スキャン結果（LF-SCN-003/004）
+			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(32.f)
+			[
+				SNew(SBorder).BorderImage(Panel).BorderBackgroundColor(PanelColor).Padding(16.f)
+				.Visibility(Visible([](const UFloorInteractionComponent& C) { return !C.GetScanResultText().IsEmpty() && !C.IsMenuOpen(); }))
+				[
+					SNew(SBox).MaxDesiredWidth(460.f)
+					[
+						SNew(STextBlock).Font(Font(13)).AutoWrapText(true).Text(TextOf(&UFloorInteractionComponent::GetScanResultText))
+					]
+				]
+			]
+			// スキャン中
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.f, 120.f, 0.f, 0.f)
+			[
+				SNew(STextBlock).Font(Font(18)).ShadowOffset(FVector2D(1, 1)).Text(TextOf(&UFloorInteractionComponent::GetScanProgressText))
 			]
 			// 一時メッセージ
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 160.f)
@@ -444,4 +462,20 @@ void UFloorInteractionComponent::HandleRolledBack(const UFloorLayoutData* Layout
 void UFloorInteractionComponent::HandleGoalReached(AFloorGoal* Goal)
 {
 	bCompleted = true;
+}
+
+FText UFloorInteractionComponent::GetScanProgressText() const
+{
+	const UFloorScannerComponent* Scanner = GetOwner()->FindComponentByClass<UFloorScannerComponent>();
+	if (!Scanner || !Scanner->IsScanning())
+	{
+		return FText::GetEmpty();
+	}
+	return FText::Format(FloorText::Get(TEXT("UI_Scanning")), FText::AsPercent(Scanner->GetScanProgress()));
+}
+
+FText UFloorInteractionComponent::GetScanResultText() const
+{
+	const UFloorScannerComponent* Scanner = GetOwner()->FindComponentByClass<UFloorScannerComponent>();
+	return Scanner ? Scanner->GetResultText() : FText::GetEmpty();
 }

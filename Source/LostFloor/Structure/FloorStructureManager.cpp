@@ -906,3 +906,17 @@ bool AFloorStructureManager::ResetPuzzle()
 {
 	return RestoreSnapshot(InitialSnapshot);
 }
+
+void AFloorStructureManager::GetModulePower(FName ModuleId, int32& OutNodes, int32& OutPowered) const
+{
+	OutNodes = 0;
+	OutPowered = 0;
+	if (const AFloorModule* Module = FindModule(ModuleId))
+	{
+		for (const UFloorPowerNodeComponent* Node : Module->GetComponentsInModule<UFloorPowerNodeComponent>())
+		{
+			++OutNodes;
+			OutPowered += CurrentState.Power.IsPowered(Node->NodeId) ? 1 : 0;
+		}
+	}
+}

@@ -20,6 +20,23 @@ struct LOSTFLOOR_API FFloorZoneSimInput
 	float HeightTolerance = 10.f;
 };
 
+/** 接続口の状態（LF-SCN-004 / LF-UI-004/005） */
+struct LOSTFLOOR_API FFloorConnectorStatus
+{
+	FName ModuleId;
+	FName ConnectorId;
+	/** 物理接続の相手（未接続なら None） */
+	FName PartnerModule;
+	FName PartnerConnector;
+	EFloorLinkState State = EFloorLinkState::Disconnected;
+	/** 通れない原因の扉（あれば） */
+	FName DoorId;
+	FVector Location = FVector::ZeroVector;
+
+	bool IsPhysical() const { return State != EFloorLinkState::Disconnected; }
+	bool IsTraversable() const { return State == EFloorLinkState::Open || State == EFloorLinkState::OneWay; }
+};
+
 /** 計算結果 */
 struct LOSTFLOOR_API FFloorZoneSimResult
 {
@@ -38,6 +55,15 @@ struct LOSTFLOOR_API FFloorZoneSimResult
 
 	/** 入力の接続口配列（Physical と同じ順序） */
 	TArray<FFloorConnectorDesc> Connectors;
+
+	/** 入力の扉（状態の理由を出すため） */
+	TArray<FFloorDoorDesc> Doors;
+
+	/** 全接続口の状態（Connectors と同じ順序） */
+	TArray<FFloorConnectorStatus> DescribeConnectors() const;
+
+	/** 1 つの接続口の状態 */
+	FFloorConnectorStatus DescribeConnector(int32 ConnectorIndex) const;
 };
 
 /** 到達性の分類結果 (LF-LAY-015) */

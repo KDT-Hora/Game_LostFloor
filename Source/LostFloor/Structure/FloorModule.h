@@ -31,6 +31,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module")
 	FName ZoneId;
 
+	/** 用途（スキャンで表示, LF-SCN-003）。String Table 参照 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module")
+	FText Purpose;
+
 	/** 占有セル（ピボット基準の相対セル, Yaw 0 時）。既定は1セル（決定書 §6） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module")
 	TArray<FIntVector> FootprintCells = { FIntVector::ZeroValue };

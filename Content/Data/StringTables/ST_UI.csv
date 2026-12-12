@@ -66,3 +66,26 @@ LAYOUT_TSWP_Back,"元に戻す",Lvl_Test_Sweep
 LAYOUT_TSWP_Static,"静止モジュールを通過（拒否される）",Lvl_Test_Sweep
 LAYOUT_TPWR_Connect,"中継モジュールを接続",Lvl_Test_Power
 LAYOUT_TPWR_Disconnect,"中継モジュールを切断",Lvl_Test_Power
+UI_Scanning,"スキャン中… {0}",LF-SCN-002
+UI_ScanHeader,"スキャン結果（{0} 件）",LF-SCN-003
+UI_ScanModule,"■ {0}：{1}",{0}=モジュール名 {1}=用途
+UI_ScanState,"  移動: {0} ／ 稼働: {1}",
+UI_ScanConnector,"  接続口 {0}: {1}",
+UI_ScanConnectorTo,"  接続口 {0}: {1} → {2}",
+UI_Unknown,"不明",LF-SCN-003
+UI_Movable,"移動可能",
+UI_MovableAnchored,"移動可能（固定中）",LF-UI-007
+UI_FixedModule,"固定モジュール",
+UI_PowerNone,"電力設備なし",
+UI_PowerActive,"稼働中（{0}/{1}）",
+UI_PowerInactive,"停止中",
+LINK_Disconnected,"切断",LF-SCN-004
+LINK_Open,"通行可能",
+LINK_OneWay,"片方向のみ通行可",
+LINK_DoorClosed,"扉が閉鎖",
+LINK_NoPower,"電力不足で閉鎖",
+LINK_AccessLocked,"権限不足で施錠",
+PURPOSE_Start,"開始区画・構造制御",
+PURPOSE_Corridor,"連絡通路",
+PURPOSE_Power,"電源室",
+PURPOSE_Control,"制御室",

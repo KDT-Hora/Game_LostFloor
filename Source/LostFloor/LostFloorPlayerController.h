@@ -11,6 +11,7 @@ class UUserWidget;
 class UFloorInteractionComponent;
 class UFloorPlayerMovementComponent;
 class UFloorCameraCutawayComponent;
+class UFloorScannerComponent;
 
 /**
  *  Basic PlayerController class for a third person game
@@ -31,6 +32,10 @@ public:
 	/** 歩行・走行・しゃがみ（LF-PLY-002/003/005） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LostFloor")
 	TObjectPtr<UFloorPlayerMovementComponent> Movement;
+
+	/** 構造解析装置と探索状態（LF-SCN-001〜004, LF-UI-003） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LostFloor")
+	TObjectPtr<UFloorScannerComponent> Scanner;
 
 	/** カメラと自キャラの間の壁を切り欠く（LF-PLY-001, 05 Q-24） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LostFloor")
