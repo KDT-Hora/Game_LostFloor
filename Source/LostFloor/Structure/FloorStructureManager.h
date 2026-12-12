@@ -10,6 +10,9 @@
 #include "FloorStructureManager.generated.h"
 
 class AFloorModule;
+
+/** 接続口の識別子（所有モジュールID, 接続口ID） */
+using FFloorConnectorKey = TPair<FName, FName>;
 class UFloorLayoutData;
 class UFloorPowerNodeComponent;
 
@@ -42,6 +45,10 @@ public:
 	/** 境界安全領域：接続面から各側の距離 cm (LF-MOV-001) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Safety", meta = (ClampMin = "0"))
 	float BoundarySafeDistance = 120.f;
+
+	/** プレイヤーカプセル半径 cm（境界安全領域の横幅に加える, 決定書 §6） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Safety", meta = (ClampMin = "0"))
+	float PlayerCapsuleRadius = 42.f;
 
 	/** 水平スロット寸法 cm（ブロックアウト用仮値, A-01） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Grid")
@@ -150,6 +157,17 @@ protected:
 
 	/** モジュールを指定スロット・Yaw に置いたときのワールドTransform */
 	FTransform MakeModuleTransform(const FIntVector& Slot, int32 YawSteps) const;
+
+	/** Layout を評価する（PreviewLayout の本体）。実行時は移動計画と、閉じるべき接続口の集合も受け取る */
+	FFloorValidationResult EvaluateLayout(const UFloorLayoutData* Layout, struct FFloorPlacementCheck* OutCheck, TSet<FFloorConnectorKey>* OutAffected) const;
+
+	/** 構造変更でシャッターを閉じる接続口: 移動モジュールの接続口と、その現在・変更後の相手（決定書 §7） */
+	TSet<FFloorConnectorKey> CollectAffectedConnectors(const struct FFloorPlacementCheck& Check, const FFloorZoneSimResult& Target) const;
+
+	/** プレイヤーの足元位置。プレイヤーがいなければ false */
+	bool GetPlayerFootLocation(FVector& OutLocation) const;
+
+	struct FFloorGridSpec GetGridSpec() const;
 
 private:
 	UPROPERTY(Transient)
