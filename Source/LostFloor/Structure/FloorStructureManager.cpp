@@ -3,6 +3,7 @@
 #include "Structure/FloorStructureManager.h"
 #include "Structure/FloorModule.h"
 #include "Structure/FloorLayoutData.h"
+#include "Structure/FloorPlacementValidator.h"
 #include "EngineUtils.h"
 
 DEFINE_LOG_CATEGORY(LogFloorStructure);
@@ -91,6 +92,27 @@ void AFloorStructureManager::GetCurrentPlacement(const AFloorModule* Module, FIn
 	OutYawSteps = ((FMath::RoundToInt(Module->GetActorRotation().Yaw / 90.f) % 4) + 4) % 4;
 }
 
+TArray<FFloorModulePlacementDesc> AFloorStructureManager::MakePlacementDescs() const
+{
+	TArray<FFloorModulePlacementDesc> Descs;
+	Descs.Reserve(Modules.Num());
+	for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
+	{
+		const AFloorModule* Module = Pair.Value;
+		FFloorModulePlacementDesc& Desc = Descs.AddDefaulted_GetRef();
+		Desc.ModuleId = Pair.Key;
+		Desc.bIsMovable = Module->bIsMovable;
+		Desc.bHasAnchorPoint = Module->bHasAnchorPoint;
+		Desc.bIsLarge = Module->bIsLarge;
+		Desc.FootprintCells = Module->FootprintCells;
+		Desc.AllowedSlots = Module->AllowedSlots;
+		Desc.AllowedYawSteps = Module->AllowedYawSteps;
+		GetCurrentPlacement(Module, Desc.CurrentSlot, Desc.CurrentYawSteps);
+		Desc.bAnchored = IsAnchored(Pair.Key);
+	}
+	return Descs;
+}
+
 FFloorValidationResult AFloorStructureManager::PreviewLayout(const UFloorLayoutData* Layout) const
 {
 	FFloorValidationResult Out;
@@ -100,86 +122,18 @@ FFloorValidationResult AFloorStructureManager::PreviewLayout(const UFloorLayoutD
 		Out.Reasons.Add(EFloorRejectReason::AlreadyMoving);
 		return Out;
 	}
-	if (!Layout)
+	if (!Layout || (!Layout->ZoneId.IsNone() && Layout->ZoneId != ZoneId))
 	{
 		Out.Reasons.Add(EFloorRejectReason::InvalidData);
 		return Out;
 	}
 
-	auto Reject = [&Out](EFloorRejectReason Reason, FName ModuleId)
-	{
-		Out.Reasons.AddUnique(Reason);
-		if (!ModuleId.IsNone())
-		{
-			Out.OffendingModules.AddUnique(ModuleId);
-		}
-	};
+	// 1・3・4: Layout 妥当性 / 最終配置 / 掃引セル（FFloorPlacementValidator, LF-LAY-007）
+	const FFloorPlacementCheck Check = FFloorPlacementValidator::Validate(MakePlacementDescs(), Layout->Placements);
+	Out.Reasons = Check.Reasons;
+	Out.OffendingModules = Check.OffendingModules;
 
-	if (!Layout->ZoneId.IsNone() && Layout->ZoneId != ZoneId)
-	{
-		Reject(EFloorRejectReason::InvalidData, NAME_None);
-		return Out;
-	}
-
-	// Layout の妥当性: 未登録・固定モジュールの記載、許可外スロット/Yaw（決定書 §5）
-	TMap<FName, const FFloorModulePlacement*> PlacementById;
-	for (const FFloorModulePlacement& Placement : Layout->Placements)
-	{
-		const AFloorModule* Module = FindModule(Placement.ModuleId);
-		if (!Module || !Module->bIsMovable || PlacementById.Contains(Placement.ModuleId))
-		{
-			Reject(EFloorRejectReason::InvalidData, Placement.ModuleId);
-			continue;
-		}
-		PlacementById.Add(Placement.ModuleId, &Placement);
-
-		if (IsAnchored(Placement.ModuleId))
-		{
-			continue; // 目標配置は参考値（LF-LAY-013）
-		}
-		const bool bSlotAllowed = Module->AllowedSlots.Num() == 0 || Module->AllowedSlots.Contains(Placement.TargetSlot);
-		const bool bYawAllowed = Module->AllowedYawSteps.Contains(Placement.TargetYawSteps);
-		if (!bSlotAllowed || !bYawAllowed)
-		{
-			Reject(EFloorRejectReason::InvalidData, Placement.ModuleId);
-		}
-	}
-
-	// 最終配置のセル重複（固定上書き後, LF-LAY-010 / LF-MOV-007）
-	TMap<FIntVector, FName> FinalCells;
-	for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
-	{
-		const AFloorModule* Module = Pair.Value;
-		FIntVector Slot;
-		int32 Yaw = 0;
-		GetCurrentPlacement(Module, Slot, Yaw);
-
-		const FFloorModulePlacement* const* Placement = PlacementById.Find(Pair.Key);
-		if (Module->bIsMovable && !Placement)
-		{
-			Reject(EFloorRejectReason::InvalidData, Pair.Key); // 移動モジュールの記載漏れ
-		}
-		if (Placement && !IsAnchored(Pair.Key))
-		{
-			Slot = (*Placement)->TargetSlot;
-			Yaw = (*Placement)->TargetYawSteps;
-		}
-
-		for (const FIntVector& Cell : Module->GetOccupiedCells(Slot, Yaw))
-		{
-			if (const FName* Other = FinalCells.Find(Cell))
-			{
-				Reject(EFloorRejectReason::FinalPlacementOverlap, *Other);
-				Reject(EFloorRejectReason::FinalPlacementOverlap, Pair.Key);
-			}
-			else
-			{
-				FinalCells.Add(Cell, Pair.Key);
-			}
-		}
-	}
-
-	// TODO(Phase1 T05-T07): 掃引セル / 占有確認 / 接続・電力シミュレーションによる到達性分類
+	// TODO(Phase1 T06-T07): 占有確認 / 接続・電力シミュレーションによる到達性分類
 	Out.Result = Out.Reasons.Num() == 0 ? EFloorPreviewResult::Executable : EFloorPreviewResult::NotExecutable;
 	return Out;
 }
@@ -219,15 +173,17 @@ FFloorValidationResult AFloorStructureManager::RequestApplyLayout(const UFloorLa
 bool AFloorStructureManager::AnchorModule(FName ModuleId)
 {
 	const AFloorModule* Module = FindModule(ModuleId);
-	if (!Module || !Module->bIsMovable || !Module->bHasAnchorPoint || Module->bIsLarge)
+	if (!Module)
 	{
 		return false;
 	}
-	if (AnchoredModules.Contains(ModuleId))
-	{
-		return true;
-	}
-	if (AnchoredModules.Num() >= MaxAnchorCount)
+	FFloorModulePlacementDesc Desc;
+	Desc.ModuleId = ModuleId;
+	Desc.bIsMovable = Module->bIsMovable;
+	Desc.bHasAnchorPoint = Module->bHasAnchorPoint;
+	Desc.bIsLarge = Module->bIsLarge;
+	Desc.bAnchored = IsAnchored(ModuleId);
+	if (!FFloorPlacementValidator::CanAnchor(Desc, AnchoredModules.Num(), MaxAnchorCount))
 	{
 		return false; // LF-TST-007
 	}
