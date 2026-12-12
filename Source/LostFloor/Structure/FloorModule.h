@@ -72,6 +72,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Module")
 	TArray<UFloorConnectorComponent*> GetConnectors() const;
 
+	/** Actor 自身か、Attach 先を辿って最初に見つかったモジュール（モジュール所属の設備判定, LF-MOD-016 / Q-18） */
+	static AFloorModule* FindOwningModule(const AActor* Actor);
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Module")
 	TObjectPtr<USceneComponent> ModuleRoot;

@@ -29,3 +29,15 @@ TArray<UFloorConnectorComponent*> AFloorModule::GetConnectors() const
 	GetComponents<UFloorConnectorComponent>(Connectors);
 	return Connectors;
 }
+
+AFloorModule* AFloorModule::FindOwningModule(const AActor* Actor)
+{
+	for (const AActor* Current = Actor; Current; Current = Current->GetAttachParentActor())
+	{
+		if (const AFloorModule* Module = Cast<AFloorModule>(Current))
+		{
+			return const_cast<AFloorModule*>(Module);
+		}
+	}
+	return nullptr;
+}
