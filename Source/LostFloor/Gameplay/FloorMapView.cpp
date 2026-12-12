@@ -161,3 +161,42 @@ int32 FFloorMapPresenter::CycleFloor(const TArray<int32>& Floors, int32 Current,
 	Index = ((Index + (Delta >= 0 ? 1 : -1)) % Count + Count) % Count;
 	return Index == 0 ? INDEX_NONE : Floors[Index - 1];
 }
+
+void FFloorMapCamera::FitToScenes(TArrayView<const FFloorMapViewScene* const> Scenes, const FVector2D& ViewSize, float Margin)
+{
+	// 回転・倍率 1 で投影した範囲から決める
+	FFloorMapCamera Probe = *this;
+	Probe.Focus = FVector::ZeroVector;
+	Probe.Zoom = 1.f;
+	FBox2D Bounds(ForceInit);
+	FBox WorldBounds(ForceInit);
+	for (const FFloorMapViewScene* Scene : Scenes)
+	{
+		if (!Scene)
+		{
+			continue;
+		}
+		const float Half = Scene->Grid.HorizontalSlotSize * 0.5f;
+		for (const FFloorMapViewModule& Module : Scene->Modules)
+		{
+			for (const FIntVector& Cell : Module.Cells)
+			{
+				const FVector C = Scene->Grid.SlotToWorld(Cell);
+				for (const FVector Corner : { FVector(-Half, -Half, 0), FVector(Half, -Half, 0), FVector(Half, Half, 0), FVector(-Half, Half, 0) })
+				{
+					Bounds += Probe.Project(C + Corner, FVector2D::ZeroVector);
+					WorldBounds += C + Corner;
+				}
+			}
+		}
+	}
+	if (!Bounds.bIsValid)
+	{
+		return;
+	}
+	const FVector2D Extent = Bounds.GetSize();
+	const float FitX = Extent.X > KINDA_SMALL_NUMBER ? ViewSize.X * Margin / Extent.X : MaxZoom;
+	const float FitY = Extent.Y > KINDA_SMALL_NUMBER ? ViewSize.Y * Margin / Extent.Y : MaxZoom;
+	Zoom = FMath::Clamp(FMath::Min(FitX, FitY), MinZoom, MaxZoom);
+	Focus = WorldBounds.GetCenter();
+}

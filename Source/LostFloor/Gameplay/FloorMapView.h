@@ -172,6 +172,9 @@ struct LOSTFLOOR_API FFloorMapCamera
 	/** 北向きリセット（LF-UI-012: R）。注視点とズームは保つ */
 	void ResetNorth();
 
+	/** シーン群の全セルが ViewSize に収まるよう注視点とズームを合わせる（端末プレビュー用） */
+	void FitToScenes(TArrayView<const FFloorMapViewScene* const> Scenes, const FVector2D& ViewSize, float Margin = 0.85f);
+
 	float GetScale() const { return BaseScale * Zoom; }
 };
 

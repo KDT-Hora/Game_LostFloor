@@ -261,7 +261,9 @@ int32 SFloorStructureMap::OnPaint(const FPaintArgs& Args, const FGeometry& Allot
 			}
 		}
 		const FVector2D Center = Project(ModuleCenter(*M));
-		P.Text(Center + FVector2D(0.f, -10.f), FloorText::ForModule(M->ModuleId), 11, WithAlpha(FLinearColor::White, Alpha));
+		// 縮小表示では文字も小さく（端末の比較マップ）
+		const int32 LabelSize = FMath::Clamp(FMath::RoundToInt(11.f * Camera->GetScale() / 0.3f), 7, 12);
+		P.Text(Center + FVector2D(0.f, -10.f), FloorText::ForModule(M->ModuleId), LabelSize, WithAlpha(FLinearColor::White, Alpha));
 		if (M->Knowledge == EFloorMapKnowledge::Entered)
 		{
 			P.Text(Center + FVector2D(0.f, 8.f), FloorText::Get(TEXT("MAP_NotScanned")), 9, WithAlpha(LinkUnknown, Alpha));
