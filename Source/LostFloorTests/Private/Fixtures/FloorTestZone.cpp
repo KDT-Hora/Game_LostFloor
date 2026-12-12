@@ -78,7 +78,7 @@ namespace FloorTestBuild
 
 	UFloorConnectorComponent* AddConnector(AFloorModule* Module, FName ConnectorId, const FVector& LocalLocation, float LocalYaw)
 	{
-		UFloorConnectorComponent* Connector = NewObject<UFloorConnectorComponent>(Module, *FString::Printf(TEXT("Connector_%s"), *ConnectorId.ToString()));
+		UFloorConnectorComponent* Connector = NewObject<UFloorConnectorComponent>(Module, MakeUniqueObjectName(Module, UFloorConnectorComponent::StaticClass(), *FString::Printf(TEXT("Connector_%s"), *ConnectorId.ToString())));
 		Connector->ConnectorId = ConnectorId;
 		Connector->SetupAttachment(Module->GetRootComponent());
 		Connector->SetRelativeLocationAndRotation(LocalLocation, FRotator(0.f, LocalYaw, 0.f));
@@ -89,7 +89,7 @@ namespace FloorTestBuild
 
 	UFloorPowerNodeComponent* AddPowerNode(AActor* Owner, FName NodeId, EFloorPowerNodeType Type, bool bInitiallyOn, TArray<FName> Links, FName BoundConnectorId)
 	{
-		UFloorPowerNodeComponent* Node = NewObject<UFloorPowerNodeComponent>(Owner, *FString::Printf(TEXT("Power_%s"), *NodeId.ToString()));
+		UFloorPowerNodeComponent* Node = NewObject<UFloorPowerNodeComponent>(Owner, MakeUniqueObjectName(Owner, UFloorPowerNodeComponent::StaticClass(), *FString::Printf(TEXT("Power_%s"), *NodeId.ToString())));
 		Node->NodeId = NodeId;
 		Node->NodeType = Type;
 		Node->bInitiallyOn = bInitiallyOn;

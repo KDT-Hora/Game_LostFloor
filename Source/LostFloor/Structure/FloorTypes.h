@@ -182,3 +182,56 @@ struct FFloorZoneSnapshot
 
 	bool IsValid() const { return !ZoneId.IsNone() && Modules.Num() > 0; }
 };
+
+/** ValidateZone が検出するデータ不備の種類（LF-DEV-005 / LF-TEC-014 / LF-MOD-012） */
+UENUM(BlueprintType)
+enum class EFloorDataIssue : uint8
+{
+	MissingModuleId,
+	DuplicateModuleId,
+	MissingConnectorId,
+	DuplicateConnectorId,
+	/** モジュールがスロット格子・90度単位に乗っていない */
+	OffGridPlacement,
+	/** 現在配置が許可スロット/Yaw に無い (LF-TST-002) */
+	DisallowedPlacement,
+	/** 初期配置でセルが重なる */
+	InitialOverlap,
+	/** Layout の記載不正（未登録・固定・記載漏れ・許可外・斜め軌道・区画違い） */
+	InvalidLayout,
+	DuplicateLayoutId,
+	/** ある開始配置から Layout を適用すると最終配置重複・掃引衝突になる (LF-MOV-004/007) */
+	LayoutPlacementConflict,
+	/** 必須目的地・意図的ブロック・孤立許可に未登録のモジュールID */
+	UnknownModuleReference,
+	/** 必須目的地が物理的に到達できず、孤立許可にも無い（到達不能, LF-TEC-014） */
+	UnreachableDestination,
+	DuplicateDoorId,
+	/** 扉の ConnectorId が所有モジュールに無い（未定義接続口） */
+	DoorConnectorMissing,
+	/** 電動扉の Consumer ノードが無い・Consumer 型でない */
+	DoorConsumerMissing,
+	/** 電力ノードのID重複・モジュールをまたぐ内部配線・未定義の配線先 */
+	PowerDataError,
+	/** 電力コネクタの BoundConnectorId が所有モジュールに無い */
+	PowerConnectorMissing,
+	/** 全電源・スイッチをONにしても、どの Layout でも給電されない Consumer（Power Graph 断線） */
+	PowerConsumerNeverPowered
+};
+
+/** データ不備1件 */
+USTRUCT(BlueprintType)
+struct FFloorDataIssueEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Validation")
+	EFloorDataIssue Code = EFloorDataIssue::InvalidLayout;
+
+	/** 対象ID（モジュール・Layout・扉・電力ノード） */
+	UPROPERTY(BlueprintReadOnly, Category = "Validation")
+	FName Subject;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Validation")
+	FString Message;
+};

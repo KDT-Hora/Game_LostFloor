@@ -27,7 +27,7 @@ void AFloorStructureManager::BeginPlay()
 {
 	Super::BeginPlay();
 	RegisterModules();
-	ValidateModules();
+	ValidateZone();
 	RecomputeGraphs(/*bImmediate*/ true);
 	InitialSnapshot = CaptureSnapshot(); // パズル初期化の戻り先（LF-SAV-012）
 }
@@ -51,7 +51,7 @@ void AFloorStructureManager::RegisterModules()
 		AFloorModule* Module = *It;
 		if (Module->ZoneId != ZoneId || Module->ModuleId.IsNone())
 		{
-			continue; // 他区画 / ID未設定（ValidateModules で報告）
+			continue; // 他区画 / ID未設定（ValidateZone で報告）
 		}
 		if (Modules.Contains(Module->ModuleId))
 		{
@@ -76,39 +76,15 @@ void AFloorStructureManager::RegisterModules()
 			if (Door && !Door->DoorId.IsNone() && !Doors.Contains(Door->DoorId))
 			{
 				Doors.Add(Door->DoorId, Door);
-				Door->OnDoorStateChanged.AddUniqueDynamic(this, &AFloorStructureManager::HandleDoorStateChanged);
+				if (GetWorld()->IsGameWorld())
+				{
+					Door->OnDoorStateChanged.AddUniqueDynamic(this, &AFloorStructureManager::HandleDoorStateChanged);
+				}
 			}
 		}
 	}
 	UE_LOG(LogFloorStructure, Log, TEXT("Zone=%s RegisteredModules=%d PowerNodes=%d Doors=%d"),
 		*ZoneId.ToString(), Modules.Num(), PowerNodes.Num(), Doors.Num());
-}
-
-int32 AFloorStructureManager::ValidateModules() const
-{
-	int32 ErrorCount = 0;
-	TMap<FName, const AFloorModule*> Seen;
-
-	// ID重複は区画をまたいで全モジュールで検査する（LF-MOD-001）
-	for (TActorIterator<AFloorModule> It(GetWorld()); It; ++It)
-	{
-		const AFloorModule* Module = *It;
-		if (Module->ModuleId.IsNone())
-		{
-			UE_LOG(LogFloorStructure, Error, TEXT("[Validate] Module has no ModuleId: %s"), *Module->GetName());
-			++ErrorCount;
-			continue;
-		}
-		if (const AFloorModule* const* Existing = Seen.Find(Module->ModuleId))
-		{
-			UE_LOG(LogFloorStructure, Error, TEXT("[Validate] Duplicate ModuleId '%s': %s / %s"),
-				*Module->ModuleId.ToString(), *(*Existing)->GetName(), *Module->GetName());
-			++ErrorCount;
-			continue;
-		}
-		Seen.Add(Module->ModuleId, Module);
-	}
-	return ErrorCount;
 }
 
 AFloorModule* AFloorStructureManager::FindModule(FName ModuleId) const
