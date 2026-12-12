@@ -18,7 +18,8 @@ DEFINE_LOG_CATEGORY(LogFloorStructure);
 
 AFloorStructureManager::AFloorStructureManager()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 }
 
 void AFloorStructureManager::BeginPlay()
@@ -458,37 +459,348 @@ FFloorValidationResult AFloorStructureManager::EvaluateLayout(const UFloorLayout
 	return Out;
 }
 
-FFloorValidationResult AFloorStructureManager::RequestApplyLayout(const UFloorLayoutData* Layout)
+namespace
 {
-	FFloorValidationResult Result = PreviewLayout(Layout);
-	if (!Result.IsExecutable())
+	FString JoinReasons(const TArray<EFloorRejectReason>& Reasons)
 	{
-		UE_LOG(LogFloorStructure, Warning, TEXT("Layout '%s' rejected (%d reasons)."),
-			Layout ? *Layout->LayoutId.ToString() : TEXT("None"), Result.Reasons.Num());
-		return Result;
+		return FString::JoinBy(Reasons, TEXT(","), [](EFloorRejectReason R) { return StaticEnum<EFloorRejectReason>()->GetNameStringByValue((int64)R); });
 	}
 
-	bStructureChanging = true;
-
-	// TODO(Phase1): MovePhase順の補間移動・Actor追従・失敗時ロールバック (LF-MOD-009/010, LF-LAY-008)
-	for (const FFloorModulePlacement& Placement : Layout->Placements)
+	FString JoinNames(const TArray<FName>& Names)
 	{
-		if (IsAnchored(Placement.ModuleId))
+		return FString::JoinBy(Names, TEXT(","), [](const FName& N) { return N.ToString(); });
+	}
+}
+
+FFloorValidationResult AFloorStructureManager::RequestApplyLayout(const UFloorLayoutData* Layout)
+{
+	// 1〜3: 受付・固定上書き・検証（技術設計書 §3）。変更中は AlreadyMoving (LF-LAY-009)
+	FFloorPlacementCheck Plan;
+	TSet<FFloorConnectorKey> Affected;
+	FFloorValidationResult Result = EvaluateLayout(Layout, &Plan, &Affected);
+	const int32 ChangeId = NextChangeId++;
+	const FString LayoutName = Layout ? Layout->LayoutId.ToString() : TEXT("None");
+
+	if (!Result.IsExecutable())
+	{
+		UE_LOG(LogFloorStructure, Warning, TEXT("ChangeId=%d Layout=%s Result=Rejected Reasons=%s Modules=%s"),
+			ChangeId, *LayoutName, *JoinReasons(Result.Reasons), *JoinNames(Result.OffendingModules));
+		return Result;
+	}
+	if (Result.Result == EFloorPreviewResult::DestinationUnreachable)
+	{
+		UE_LOG(LogFloorStructure, Warning, TEXT("ChangeId=%d Layout=%s Warning=DestinationUnreachable Destinations=%s"),
+			ChangeId, *LayoutName, *JoinNames(Result.UnreachableDestinations)); // 警告付きで実行可（決定書 §2.3）
+	}
+
+	// 4. 準備: 旧配置の保存 → 入力ロック → 対象シャッター閉
+	ActiveLayout = Layout;
+	ActivePlan = MoveTemp(Plan);
+	ActiveAffectedConnectors = MoveTemp(Affected);
+	ActiveChangeId = ChangeId;
+	bFailInjectedForActive = bFailNextMove;
+	bFailNextMove = false;
+	ActiveStartTransforms.Reset();
+	ActivePhases.Reset();
+	for (const FFloorResolvedMove& Move : ActivePlan.Moves)
+	{
+		if (AFloorModule* Module = FindModule(Move.ModuleId))
+		{
+			ActiveStartTransforms.Add(Move.ModuleId, Module->GetActorTransform());
+		}
+		ActivePhases.AddUnique(Move.MovePhase);
+	}
+	ActivePhases.Sort();
+
+	bStructureChanging = true;
+	SetPlayerInputLocked(true);
+	for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
+	{
+		for (UFloorConnectorComponent* Connector : Pair.Value->GetConnectors())
+		{
+			if (ActiveAffectedConnectors.Contains(FFloorConnectorKey(Pair.Key, Connector->ConnectorId)))
+			{
+				Connector->SetShutterOpen(false);
+			}
+		}
+	}
+
+	UE_LOG(LogFloorStructure, Log, TEXT("ChangeId=%d Layout=%s Result=Started Preview=%s Modules=%s"), ChangeId, *LayoutName,
+		*StaticEnum<EFloorPreviewResult>()->GetNameStringByValue((int64)Result.Result),
+		*FString::JoinBy(ActivePlan.Moves, TEXT(","), [](const FFloorResolvedMove& M) { return M.ModuleId.ToString(); }));
+	OnStructureChangeStarted.Broadcast(Layout);
+
+	ChangeStep = EFloorChangeStep::ClosingShutters;
+	StepElapsed = 0.f;
+	SetActorTickEnabled(true);
+	TickClosingShutters(0.f); // 閉じる対象が無ければ即座に移動へ進む
+	return Result;
+}
+
+void AFloorStructureManager::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	switch (ChangeStep)
+	{
+	case EFloorChangeStep::ClosingShutters: TickClosingShutters(DeltaSeconds); break;
+	case EFloorChangeStep::Moving:          TickMoving(DeltaSeconds); break;
+	default:                                SetActorTickEnabled(false); break;
+	}
+}
+
+void AFloorStructureManager::TickClosingShutters(float DeltaSeconds)
+{
+	StepElapsed += DeltaSeconds;
+
+	// 閉鎖完了前にモジュール移動を開始しない (LF-DR-003)
+	bool bAllClosed = true;
+	for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
+	{
+		for (const UFloorConnectorComponent* Connector : Pair.Value->GetConnectors())
+		{
+			if (ActiveAffectedConnectors.Contains(FFloorConnectorKey(Pair.Key, Connector->ConnectorId)) && !Connector->IsShutterClosed())
+			{
+				bAllClosed = false;
+			}
+		}
+	}
+	if (!bAllClosed)
+	{
+		if (StepElapsed > ShutterTimeout)
+		{
+			RollbackChange(TEXT("ShutterTimeout"));
+		}
+		return;
+	}
+
+	// 内部の物理小物を止めて追従させる (LF-MOV-009)。敵AIの停止は Phase 4（LF-MOV-012）
+	for (const FFloorResolvedMove& Move : ActivePlan.Moves)
+	{
+		if (AFloorModule* Module = FindModule(Move.ModuleId))
+		{
+			Module->SetModuleState(EFloorModuleState::Moving);
+			PausePropsInModule(Module);
+		}
+	}
+	ChangeStep = EFloorChangeStep::Moving;
+	BeginMovePhase(0);
+}
+
+void AFloorStructureManager::BeginMovePhase(int32 PhaseIndex)
+{
+	ActivePhaseIndex = PhaseIndex;
+	StepElapsed = 0.f;
+	if (!ActivePhases.IsValidIndex(PhaseIndex))
+	{
+		FinishChange();
+	}
+}
+
+float AFloorStructureManager::GetMoveDuration(const FFloorResolvedMove& Move) const
+{
+	if (Move.MoveDurationOverride > 0.f)
+	{
+		return Move.MoveDurationOverride;
+	}
+	float Distance = 0.f;
+	for (int32 I = 1; I < Move.PathSlots.Num(); ++I)
+	{
+		Distance += FVector::Dist(SlotToWorld(Move.PathSlots[I - 1]), SlotToWorld(Move.PathSlots[I]));
+	}
+	if (Distance <= KINDA_SMALL_NUMBER)
+	{
+		Distance = HorizontalSlotSize; // その場で回転するだけの場合も 1 スロット分の時間をかける
+	}
+	return Distance / FMath::Max(DefaultMoveSpeed, 1.f);
+}
+
+FTransform AFloorStructureManager::EvaluateMoveTransform(const FFloorResolvedMove& Move, float Alpha) const
+{
+	// Waypoint 列に沿った区分線形補間（決定書 §5: 各区間は軸平行）
+	FVector Location = SlotToWorld(Move.TargetSlot);
+	const int32 Segments = Move.PathSlots.Num() - 1;
+	if (Segments > 0)
+	{
+		const float Scaled = FMath::Clamp(Alpha, 0.f, 1.f) * Segments;
+		const int32 Index = FMath::Min(FMath::FloorToInt(Scaled), Segments - 1);
+		Location = FMath::Lerp(SlotToWorld(Move.PathSlots[Index]), SlotToWorld(Move.PathSlots[Index + 1]), Scaled - Index);
+	}
+	const float StartYaw = Move.StartYawSteps * 90.f;
+	const float DeltaYaw = FRotator::NormalizeAxis((Move.TargetYawSteps - Move.StartYawSteps) * 90.f);
+	return FTransform(FRotator(0.f, StartYaw + DeltaYaw * FMath::Clamp(Alpha, 0.f, 1.f), 0.f), Location);
+}
+
+void AFloorStructureManager::TickMoving(float DeltaSeconds)
+{
+	if (!ActivePhases.IsValidIndex(ActivePhaseIndex))
+	{
+		FinishChange();
+		return;
+	}
+	StepElapsed += DeltaSeconds;
+
+	// 5. MovePhase 昇順に、フェーズ内の全モジュール到着で次フェーズへ (LF-MOD-010)
+	const int32 Phase = ActivePhases[ActivePhaseIndex];
+	bool bPhaseDone = true;
+	for (const FFloorResolvedMove& Move : ActivePlan.Moves)
+	{
+		if (Move.MovePhase != Phase)
 		{
 			continue;
 		}
-		if (AFloorModule* Module = FindModule(Placement.ModuleId))
+		AFloorModule* Module = FindModule(Move.ModuleId);
+		if (!Module)
 		{
-			const FRotator Rotation(0.f, Placement.TargetYawSteps * 90.f, 0.f);
-			Module->SetActorLocationAndRotation(SlotToWorld(Placement.TargetSlot), Rotation);
+			RollbackChange(TEXT("ModuleMissing"));
+			return;
+		}
+		const float Alpha = FMath::Clamp(StepElapsed / GetMoveDuration(Move), 0.f, 1.f);
+		bPhaseDone &= Alpha >= 1.f;
+
+		// エラー注入（LF-TST-006）: 最初のフェーズの途中で失敗させる
+		if (bFailInjectedForActive && Alpha >= 0.5f)
+		{
+			RollbackChange(TEXT("InjectedFailure"));
+			return;
+		}
+		const FTransform Transform = EvaluateMoveTransform(Move, Alpha);
+		Module->SetActorLocationAndRotation(Transform.GetLocation(), Transform.GetRotation());
+	}
+
+	if (bPhaseDone)
+	{
+		BeginMovePhase(ActivePhaseIndex + 1);
+	}
+}
+
+void AFloorStructureManager::FinishChange()
+{
+	// 6. 確定: 目標Transformへ厳密にスナップ（決定書 §5）
+	for (const FFloorResolvedMove& Move : ActivePlan.Moves)
+	{
+		if (AFloorModule* Module = FindModule(Move.ModuleId))
+		{
+			const FTransform Target = MakeModuleTransform(Move.TargetSlot, Move.TargetYawSteps);
+			Module->SetActorLocationAndRotation(Target.GetLocation(), Target.GetRotation());
+		}
+	}
+	const UFloorLayoutData* Layout = ActiveLayout;
+	CurrentLayoutId = Layout ? Layout->LayoutId : NAME_None;
+	EndChangeCommon();
+
+	UE_LOG(LogFloorStructure, Log, TEXT("ChangeId=%d Layout=%s Result=Applied Connections=%d PoweredNodes=%d"), ActiveChangeId,
+		Layout ? *Layout->LayoutId.ToString() : TEXT("None"), CurrentState.Physical.GetConnections().Num(), CurrentState.Power.GetPoweredNodes().Num());
+	OnLayoutApplied.Broadcast(Layout);
+}
+
+void AFloorStructureManager::RollbackChange(const TCHAR* Reason)
+{
+	// 旧配置スナップショットへ全モジュールを戻す（部分適用を残さない, LF-LAY-008）
+	for (const TPair<FName, FTransform>& Pair : ActiveStartTransforms)
+	{
+		if (AFloorModule* Module = FindModule(Pair.Key))
+		{
+			Module->SetActorLocationAndRotation(Pair.Value.GetLocation(), Pair.Value.GetRotation());
+		}
+	}
+	const UFloorLayoutData* Layout = ActiveLayout;
+	EndChangeCommon();
+
+	UE_LOG(LogFloorStructure, Warning, TEXT("ChangeId=%d Layout=%s Result=RolledBack Reason=%s"), ActiveChangeId,
+		Layout ? *Layout->LayoutId.ToString() : TEXT("None"), Reason);
+	OnStructureChangeRolledBack.Broadcast(Layout);
+}
+
+void AFloorStructureManager::EndChangeCommon()
+{
+	for (const FFloorResolvedMove& Move : ActivePlan.Moves)
+	{
+		if (AFloorModule* Module = FindModule(Move.ModuleId))
+		{
+			Module->SetModuleState(EFloorModuleState::Normal);
+		}
+	}
+	ResumePausedProps();
+
+	// 6〜7: 接続 → 電力 → 扉 → 通行を再計算し、物理接続が成立した接続口のシャッターを開く
+	ChangeStep = EFloorChangeStep::Idle;
+	bStructureChanging = false;
+	RecomputeGraphs();
+	SetPlayerInputLocked(false);
+	SetActorTickEnabled(false);
+
+	ActiveLayout = nullptr;
+	ActiveAffectedConnectors.Reset();
+	ActiveStartTransforms.Reset();
+	ActivePhases.Reset();
+}
+
+void AFloorStructureManager::PausePropsInModule(AFloorModule* Module)
+{
+	// 登録された小物 = モジュールに Attach された Actor、または Actor タグ LF_Prop を持ちモジュール内にある Actor（LF-MOV-008/009）
+	TArray<AActor*> Candidates;
+	Module->GetAttachedActors(Candidates, true, true);
+	FIntVector Slot;
+	int32 Yaw = 0;
+	GetCurrentPlacement(Module, Slot, Yaw);
+	const TArray<FIntVector> Cells = Module->GetOccupiedCells(Slot, Yaw);
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (It->ActorHasTag(TEXT("LF_Prop")) && FFloorOccupancy::IsInsideCells(Cells, It->GetActorLocation(), GetGridSpec()))
+		{
+			Candidates.AddUnique(*It);
 		}
 	}
 
-	bStructureChanging = false;
-	RecomputeGraphs();
-	UE_LOG(LogFloorStructure, Log, TEXT("Layout '%s' applied."), *Layout->LayoutId.ToString());
-	OnLayoutApplied.Broadcast(Layout);
-	return Result;
+	for (AActor* Actor : Candidates)
+	{
+		UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(Actor->GetRootComponent());
+		if (!Body || !Body->IsSimulatingPhysics())
+		{
+			continue;
+		}
+		FFloorPausedProp& Paused = PausedProps.AddDefaulted_GetRef();
+		Paused.Body = Body;
+		// 速度はモジュール基準で保存し、到着後の向きに合わせて戻す
+		Paused.LinearVelocity = Module->GetActorTransform().InverseTransformVectorNoScale(Body->GetPhysicsLinearVelocity());
+		Paused.AngularVelocity = Module->GetActorTransform().InverseTransformVectorNoScale(Body->GetPhysicsAngularVelocityInDegrees());
+		Body->SetSimulatePhysics(false);
+		Actor->AttachToActor(Module, FAttachmentTransformRules::KeepWorldTransform);
+	}
+}
+
+void AFloorStructureManager::ResumePausedProps()
+{
+	for (const FFloorPausedProp& Paused : PausedProps)
+	{
+		UPrimitiveComponent* Body = Paused.Body.Get();
+		if (!Body || !Body->GetOwner())
+		{
+			continue;
+		}
+		const AActor* Parent = Body->GetOwner()->GetAttachParentActor();
+		const FTransform ParentTransform = Parent ? Parent->GetActorTransform() : FTransform::Identity;
+		Body->GetOwner()->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+		Body->SetSimulatePhysics(true);
+		Body->SetPhysicsLinearVelocity(ParentTransform.TransformVectorNoScale(Paused.LinearVelocity));
+		Body->SetPhysicsAngularVelocityInDegrees(ParentTransform.TransformVectorNoScale(Paused.AngularVelocity));
+	}
+	PausedProps.Reset();
+}
+
+void AFloorStructureManager::SetPlayerInputLocked(bool bLocked)
+{
+	// 移動・インタラクトを制限し、カメラは許可する (LF-MOV-014)。インタラクトは IsStructureChanging で各端末が判定する
+	if (bInputLocked == bLocked)
+	{
+		return;
+	}
+	bInputLocked = bLocked;
+	if (APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		PC->SetIgnoreMoveInput(bLocked);
+	}
 }
 
 bool AFloorStructureManager::AnchorModule(FName ModuleId)

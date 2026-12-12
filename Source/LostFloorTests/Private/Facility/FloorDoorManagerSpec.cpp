@@ -43,6 +43,14 @@ BEGIN_DEFINE_SPEC(FFloorDoorManagerSpec, "LostFloor.Facility.DoorManager",
 			++I;
 		}
 	}
+	/** Layout を適用し、変更が終わるまで Tick する。開始できて完了したら true */
+	bool ApplyAndWait(const UFloorLayoutData* Layout)
+	{
+		const bool bDone = Zone.Manager->RequestApplyLayout(Layout).IsExecutable()
+			&& TestWorld->TickUntil([this]() { return !Zone.Manager->IsStructureChanging(); }, 15.f);
+		TestWorld->Tick(1.f); // シャッターが開き切るまで
+		return bDone;
+	}
 END_DEFINE_SPEC(FFloorDoorManagerSpec)
 
 void FFloorDoorManagerSpec::Define()
@@ -95,8 +103,7 @@ void FFloorDoorManagerSpec::Define()
 	// LF-DR-004 / LF-TST-020 / LF-TST-030: 電源ON前後で Traversal が切り替わる
 	It(TEXT("PowerOnOpensDoorAndTraversal"), [this]()
 	{
-		Zone.Manager->RequestApplyLayout(Zone.P1);
-		TestWorld->Tick(2.f);
+		TestTrue(TEXT("apply P1"), ApplyAndWait(Zone.P1));
 		TestTrue(TEXT("S1 C-D physical"), Zone.Manager->IsModulePhysicallyConnected(FFloorA01P01Zone::IdC, FFloorA01P01Zone::IdD));
 		TestFalse(TEXT("S1 A reaches D"), Zone.Manager->IsModuleReachable(FFloorA01P01Zone::IdA, FFloorA01P01Zone::IdD));
 		TestEqual(TEXT("S1 DOOR_CD"), (int32)Zone.DoorCD->GetDoorState(), (int32)EFloorDoorState::Closed);
@@ -111,14 +118,12 @@ void FFloorDoorManagerSpec::Define()
 	// LF-PWR-009 / Q-11 / Q-13: S4 = 扉は開いたまま保持、D.W のシャッターは閉
 	It(TEXT("S4_DoorHoldsOpenWhenPowerIsCut"), [this]()
 	{
-		Zone.Manager->RequestApplyLayout(Zone.P1);
-		TestWorld->Tick(2.f);
+		TestTrue(TEXT("apply P1"), ApplyAndWait(Zone.P1));
 		Zone.Manager->SetPowerNodeOn(TEXT("PS_C"), true);
 		TestWorld->TickUntil([this]() { return Zone.DoorCD->GetDoorState() == EFloorDoorState::Open; }, 3.f);
 
 		Zone.Manager->PlayerFootLocationOverride = FVector(-100.f, 0.f, 0.f);
-		Zone.Manager->RequestApplyLayout(Zone.P0);
-		TestWorld->Tick(3.f);
+		TestTrue(TEXT("apply P0"), ApplyAndWait(Zone.P0));
 		TestFalse(TEXT("consumer"), Zone.Manager->IsPowerNodePowered(TEXT("CONS_DOOR_CD")));
 		TestTrue(TEXT("PS_C stays on"), Zone.Manager->IsPowerNodePowered(TEXT("PS_C")));
 		TestEqual(TEXT("DOOR_CD hold"), (int32)Zone.DoorCD->GetDoorState(), (int32)EFloorDoorState::Open);
@@ -127,8 +132,7 @@ void FFloorDoorManagerSpec::Define()
 
 		// S5: P1 を再適用すると電源ON済みで実行可・到達可
 		TestEqual(TEXT("S5 preview"), (int32)Zone.Manager->PreviewLayout(Zone.P1).Result, (int32)EFloorPreviewResult::Executable);
-		Zone.Manager->RequestApplyLayout(Zone.P1);
-		TestWorld->Tick(3.f);
+		TestTrue(TEXT("apply P1 again"), ApplyAndWait(Zone.P1));
 		TestTrue(TEXT("S5 A reaches D"), Zone.Manager->IsModuleReachable(FFloorA01P01Zone::IdA, FFloorA01P01Zone::IdD));
 	});
 }
