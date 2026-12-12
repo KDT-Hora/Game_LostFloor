@@ -89,3 +89,22 @@ PURPOSE_Start,"開始区画・構造制御",
 PURPOSE_Corridor,"連絡通路",
 PURPOSE_Power,"電源室",
 PURPOSE_Control,"制御室",
+MAP_Header,"構造マップ　表示: {0}（{1}）\n右ドラッグ/右スティック: 回転　中ドラッグ/WASD/左スティック: 移動　ホイール/LT・RT: ズーム\nQ・E/十字↑↓: 階層切替　X/パッド左: 分離表示　R: 北向き　M・Esc/B: 閉じる",LF-UI-012
+MAP_AllFloors,"全階層",LF-UI-013
+MAP_Floor,"{0}F",
+MAP_ModeFade,"他階層は半透明",LF-UI-013
+MAP_ModeHide,"他階層は非表示",LF-UI-013
+MAP_NotScanned,"未スキャン",LF-UI-003
+MAP_Legend,"凡例",LF-UI-014
+MAP_LegendEntered,"進入済み（輪郭のみ）",
+MAP_LegendScanned,"スキャン済み（塗り）",
+MAP_LegendPhysical,"物理接続（状態不明）",LF-UI-004
+MAP_LegendOpen,"通行可能（太線）",LF-UI-005
+MAP_LegendOneWay,"片方向（矢印）",
+MAP_LegendDoor,"扉閉鎖（破線・棒）",
+MAP_LegendPower,"電力ロック（点線・稲妻）",
+MAP_LegendAccess,"権限不足（破線・錠）",
+MAP_LegendCut,"未接続（×）",
+MAP_LegendAnchor,"構造固定（錠・太枠）",LF-UI-007
+MAP_LegendMoves,"移動予定（破線枠）",LF-UI-006
+MAP_LegendPlayer,"現在地（白菱形）",

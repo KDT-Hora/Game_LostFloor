@@ -158,6 +158,7 @@ FFloorConnectorStatus FFloorZoneSimResult::DescribeConnector(int32 Index) const
 
 	const bool bForward = Traversal.CanTraverseDirect(Self.ModuleId, Other.ModuleId);
 	const bool bBackward = Traversal.CanTraverseDirect(Other.ModuleId, Self.ModuleId);
+	Status.bOutbound = bForward;
 	Status.State = (bForward && bBackward) ? EFloorLinkState::Open : ((bForward || bBackward) ? EFloorLinkState::OneWay : EFloorLinkState::DoorClosed);
 	return Status;
 }

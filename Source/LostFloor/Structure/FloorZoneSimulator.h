@@ -32,6 +32,8 @@ struct LOSTFLOOR_API FFloorConnectorStatus
 	/** 通れない原因の扉（あれば） */
 	FName DoorId;
 	FVector Location = FVector::ZeroVector;
+	/** 自分 → 相手の向きに通れる（片方向の向き） */
+	bool bOutbound = false;
 
 	bool IsPhysical() const { return State != EFloorLinkState::Disconnected; }
 	bool IsTraversable() const { return State == EFloorLinkState::Open || State == EFloorLinkState::OneWay; }

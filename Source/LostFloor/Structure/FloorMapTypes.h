@@ -6,6 +6,7 @@
 
 #include "CoreMinimal.h"
 #include "Structure/FloorZoneSimulator.h"
+#include "Structure/FloorOccupancy.h"
 
 /** マップ上のモジュール */
 struct LOSTFLOOR_API FFloorMapModule
@@ -30,6 +31,8 @@ struct LOSTFLOOR_API FFloorMapLink
 	FName ModuleB;
 	FName ConnectorB;
 	EFloorLinkState State = EFloorLinkState::Open;
+	/** A → B に通れる（片方向の向き） */
+	bool bForwardAToB = true;
 	/** 接続口の位置（ワールド） */
 	FVector Location = FVector::ZeroVector;
 
@@ -39,6 +42,8 @@ struct LOSTFLOOR_API FFloorMapLink
 /** 区画全体のマップ状態 */
 struct LOSTFLOOR_API FFloorMapState
 {
+	/** セル → ワールドの変換 */
+	FFloorGridSpec Grid;
 	TArray<FFloorMapModule> Modules;
 	TArray<FFloorMapLink> Links;
 	/** 未接続の接続口（行き止まりの表示用） */
@@ -79,6 +84,7 @@ struct LOSTFLOOR_API FFloorMapState
 			Link.ModuleB = Status.PartnerModule;
 			Link.ConnectorB = Status.PartnerConnector;
 			Link.State = Status.State;
+			Link.bForwardAToB = Status.bOutbound;
 			Link.Location = Status.Location;
 		}
 	}
