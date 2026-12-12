@@ -75,6 +75,27 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module|Blockout", meta = (EditCondition = "bGenerateBlockout"))
 	FLinearColor BlockoutColor = FLinearColor(0.f, 0.f, 0.f, 0.f);
 
+	/** カメラ遮蔽時に壁を切り欠く高さ cm（LF-PLY-001, 05 Q-24） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module|Blockout", meta = (EditCondition = "bGenerateBlockout", ClampMin = "0"))
+	float CutawayHeight = 60.f;
+
+	/** 線分（ワールド座標）と交差するブロックアウト壁のインスタンス番号 */
+	TArray<int32> FindWallsCrossing(const FVector& WorldStart, const FVector& WorldEnd) const;
+
+	/** 線分と交差する壁だけを切り欠き表示にし、それ以外は元に戻す。切り欠いた数を返す（当たり判定は変えない） */
+	int32 UpdateCutaway(const FVector& WorldStart, const FVector& WorldEnd);
+
+	/** 切り欠きを全て戻す */
+	void ClearCutaway();
+
+	/** 切り欠き中の壁インスタンス */
+	const TSet<int32>& GetCutawayWalls() const { return CutWalls; }
+
+	/** 壁の表示用インスタンスの現在の高さ（テスト用） */
+	float GetVisibleWallHeight(int32 Index) const;
+
+	int32 GetWallCount() const { return WallTransforms.Num(); }
+
 	/** ブロックアウトを作り直す（接続口を足した後など） */
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Module|Blockout")
 	void RebuildBlockout();
@@ -121,6 +142,15 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Module|Blockout")
 	TObjectPtr<UInstancedStaticMeshComponent> BlockoutWalls;
+
+	/** 壁の見た目（当たり判定なし）。カメラ遮蔽時はこちらだけを切り欠く */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Module|Blockout")
+	TObjectPtr<UInstancedStaticMeshComponent> BlockoutWallVisual;
+
+	/** 壁インスタンスの元の配置（ローカル） */
+	TArray<FTransform> WallTransforms;
+
+	TSet<int32> CutWalls;
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Module")
 	EFloorModuleState ModuleState = EFloorModuleState::Normal;

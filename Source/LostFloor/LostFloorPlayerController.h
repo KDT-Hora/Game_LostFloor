@@ -9,6 +9,8 @@
 class UInputMappingContext;
 class UUserWidget;
 class UFloorInteractionComponent;
+class UFloorPlayerMovementComponent;
+class UFloorCameraCutawayComponent;
 
 /**
  *  Basic PlayerController class for a third person game
@@ -26,15 +28,27 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LostFloor")
 	TObjectPtr<UFloorInteractionComponent> Interaction;
 
-	/** 見下ろしカメラ: 壁（高さ400）越しに構造変化が見えるよう、アーム長とピッチ範囲を上書きする（ブロックアウト用, 05_仕様確認事項 Q-20） */
+	/** 歩行・走行・しゃがみ（LF-PLY-002/003/005） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LostFloor")
+	TObjectPtr<UFloorPlayerMovementComponent> Movement;
+
+	/** カメラと自キャラの間の壁を切り欠く（LF-PLY-001, 05 Q-24） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LostFloor")
+	TObjectPtr<UFloorCameraCutawayComponent> CameraCutaway;
+
+	/** 三人称追従カメラの設定を上書きする（LF-PLY-001）。壁はカメラを押し戻さず、遮る壁は切り欠いて見せる */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LostFloor|Camera")
 	bool bOverrideCamera = true;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LostFloor|Camera", meta = (EditCondition = "bOverrideCamera"))
-	float CameraArmLength = 900.f;
+	float CameraArmLength = 500.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LostFloor|Camera", meta = (EditCondition = "bOverrideCamera"))
-	FVector2D CameraPitchRange = FVector2D(-88.f, -62.f);
+	FVector2D CameraPitchRange = FVector2D(-75.f, 5.f);
+
+	/** 開始時のカメラピッチ */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LostFloor|Camera", meta = (EditCondition = "bOverrideCamera"))
+	float InitialCameraPitch = -30.f;
 
 protected:
 
