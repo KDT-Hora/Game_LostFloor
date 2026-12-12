@@ -13,6 +13,7 @@
 #include "Power/FloorPowerNodeComponent.h"
 #include "Facility/FloorDoor.h"
 #include "Gameplay/FloorTerminals.h"
+#include "Gameplay/FloorCheckpoint.h"
 #include "Gameplay/FloorText.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -425,6 +426,68 @@ namespace
 		Map.Manager(Zone, { LOn, LOff });
 		return Map.Save();
 	}
+
+	// ------------------------------------------------------------ Lvl_Test_MapUI（2 階層の構造マップ確認, P2-08）
+	bool BuildMapUI()
+	{
+		const FName Zone(TEXT("TMAP"));
+		const FName Hub(TEXT("TMAP_HUB")), Hall(TEXT("TMAP_HALL")), Lift(TEXT("TMAP_LIFT")), Annex(TEXT("TMAP_ANNEX")), Upper(TEXT("TMAP_UPPER")), Store(TEXT("TMAP_STORE"));
+		// 1F: HUB - HALL - LIFT - ANNEX。2F: UPPER（HALL の真上）- [LIFT 上昇時] - STORE
+		const TMap<FName, FString> Iso = TestIsolated({ Lift, Annex, Upper, Store });
+		UFloorLayoutData* Down = MakeLayoutAsset(TEXT("DA_Layout_TMAP_Down"), TEXT("TMAP_LIFT_DOWN"), Zone, TEXT("LAYOUT_TMAP_Down"),
+			{ { Lift, FIntVector(2, 0, 0) } }, {}, {}, Iso);
+		UFloorLayoutData* Up = MakeLayoutAsset(TEXT("DA_Layout_TMAP_Up"), TEXT("TMAP_LIFT_UP"), Zone, TEXT("LAYOUT_TMAP_Up"),
+			{ { Lift, FIntVector(2, 0, 1) } }, {}, {}, Iso);
+
+		FMapBuilder Map(TEXT("Lvl_Test_MapUI"));
+		AFloorModule* MHub = Map.Module(Zone, *Hub.ToString(), FIntVector(0, 0, 0), false);
+		AFloorModule* MHall = Map.Module(Zone, *Hall.ToString(), FIntVector(1, 0, 0), false);
+		AFloorModule* MLift = Map.Module(Zone, *Lift.ToString(), FIntVector(2, 0, 0), true, { FIntVector(2, 0, 0), FIntVector(2, 0, 1) });
+		AFloorModule* MAnnex = Map.Module(Zone, *Annex.ToString(), FIntVector(3, 0, 0), false);
+		AFloorModule* MUpper = Map.Module(Zone, *Upper.ToString(), FIntVector(1, 0, 1), false);
+		AFloorModule* MStore = Map.Module(Zone, *Store.ToString(), FIntVector(3, 0, 1), false);
+		// 用途（LF-SCN-003）
+		MHub->Purpose = FloorText::Get(TEXT("PURPOSE_Start"));
+		MHall->Purpose = FloorText::Get(TEXT("PURPOSE_Corridor"));
+		MLift->Purpose = FloorText::Get(TEXT("PURPOSE_Lift"));
+		MAnnex->Purpose = FloorText::Get(TEXT("PURPOSE_Annex"));
+		MUpper->Purpose = FloorText::Get(TEXT("PURPOSE_Observation"));
+		MStore->Purpose = FloorText::Get(TEXT("PURPOSE_Storage"));
+		MLift->BlockoutColor = FLinearColor(0.7f, 0.45f, 0.1f);
+
+		Map.Connector(MHub, TEXT("E"), East);
+		Map.Connector(MHall, TEXT("W"), West);
+		Map.Connector(MHall, TEXT("E"), East);
+		Map.Connector(MLift, TEXT("W"), West);
+		Map.Connector(MLift, TEXT("E"), East);
+		Map.Connector(MAnnex, TEXT("W"), West);
+		// 2F: UPPER.E は片方向（出るだけ）で凡例の矢印を確認する（LF-UI-005）
+		Map.Connector(MUpper, TEXT("E"), East)->TraversalDirection = EFloorTraversalDirection::OutgoingOnly;
+		Map.Connector(MStore, TEXT("W"), West);
+
+		// 電力ロック: LIFT の電源（初期 OFF）→ LIFT.E ⇄ ANNEX.W → ANNEX の電動扉（LF-UI-005 の電力ロック表示）
+		Map.Power(MLift, TEXT("PS_LIFT"), EFloorPowerNodeType::Source, false, { TEXT("PC_LIFT_E") });
+		Map.Power(MLift, TEXT("PC_LIFT_E"), EFloorPowerNodeType::Connector, false, {}, TEXT("E"));
+		Map.Power(MAnnex, TEXT("PC_ANNEX_W"), EFloorPowerNodeType::Connector, false, { TEXT("CONS_DOOR_ANNEX") }, TEXT("W"));
+		Map.PoweredDoor(MAnnex, TEXT("DOOR_ANNEX"), TEXT("W"), West, EFloorDoorFailState::Close);
+		// 権限ロック: STORE.W は権限 9 が必要（プレイヤーは 0, LF-DR-005）
+		AFloorDoor* StoreDoor = Map.Spawn<AFloorDoor>(MStore->GetActorLocation() + West, West.Rotation(), TEXT("DOOR_STORE"));
+		StoreDoor->DoorId = TEXT("DOOR_STORE");
+		StoreDoor->DoorType = EFloorDoorType::AccessLocked;
+		StoreDoor->ConnectorId = TEXT("W");
+		StoreDoor->RequiredAccessLevel = 9;
+		StoreDoor->AttachToActor(MStore, FAttachmentTransformRules::KeepWorldTransform);
+
+		Map.Terminal<AFloorStructureTerminal>(MHub, Zone, TEXT("TEST_Terminal"), FVector(-150.f, 120.f, 0.f), 0.f);
+		AFloorPowerTerminal* LiftPower = Map.Terminal<AFloorPowerTerminal>(MLift, Zone, TEXT("TEST_LiftPower"), FVector(0.f, 150.f, 0.f), -90.f);
+		LiftPower->NodeId = TEXT("PS_LIFT");
+		AFloorCheckpoint* Checkpoint = Map.Spawn<AFloorCheckpoint>(MHall->GetActorLocation(), FRotator(0.f, 0.f, 0.f), TEXT("CP_TMAP_HALL"));
+		Checkpoint->CheckpointId = TEXT("CP_TMAP_HALL");
+		Checkpoint->AttachToActor(MHall, FAttachmentTransformRules::KeepWorldTransform);
+		Map.PlayerStart(FVector(-60.f, 0.f, 0.f), 0.f);
+		Map.Manager(Zone, { Down, Up });
+		return Map.Save();
+	}
 }
 
 int32 UFloorBuildTestMapsCommandlet::Main(const FString& Params)
@@ -434,6 +497,7 @@ int32 UFloorBuildTestMapsCommandlet::Main(const FString& Params)
 	bOk &= BuildAnchor();
 	bOk &= BuildSweep();
 	bOk &= BuildPower();
+	bOk &= BuildMapUI();
 	UE_LOG(LogFloorBuildMaps, Display, TEXT("FloorBuildTestMaps: %s"), bOk ? TEXT("done") : TEXT("FAILED"));
 	return bOk ? 0 : 1;
 }

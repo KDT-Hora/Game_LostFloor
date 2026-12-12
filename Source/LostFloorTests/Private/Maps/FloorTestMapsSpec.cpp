@@ -12,6 +12,7 @@
 #include "Structure/FloorStructureManager.h"
 #include "Structure/FloorModule.h"
 #include "Gameplay/FloorTerminals.h"
+#include "Gameplay/FloorCheckpoint.h"
 #include "Facility/FloorDoor.h"
 
 namespace
@@ -161,5 +162,27 @@ void FFloorTestMapsSpec::Define()
 		CheckZone(Map, 4, 2, true);
 		TestEqual(TEXT("doors"), Map.Count<AFloorDoor>(), 2);
 		TestEqual(TEXT("power terminals"), Map.Count<AFloorPowerTerminal>(), 2);
+	});
+
+	// P2-08: 2 階層の構造マップ確認用（LF-TST-024 / LF-UI-013）
+	It(TEXT("MapUI"), [this]()
+	{
+		FLoadedMap Map(TEXT("/Game/Levels/Test/Lvl_Test_MapUI"));
+		if (!TestNotNull(TEXT("world"), Map.World))
+		{
+			return;
+		}
+		CheckZone(Map, 6, 2, true);
+		TestEqual(TEXT("doors"), Map.Count<AFloorDoor>(), 2);
+		TestEqual(TEXT("checkpoints"), Map.Count<AFloorCheckpoint>(), 1);
+		TSet<int32> Floors;
+		int32 WithPurpose = 0;
+		for (TActorIterator<AFloorModule> It(Map.World); It; ++It)
+		{
+			Floors.Add(FMath::RoundToInt(It->GetActorLocation().Z / 450.f));
+			WithPurpose += It->Purpose.IsEmpty() ? 0 : 1;
+		}
+		TestEqual(TEXT("two floors"), Floors.Num(), 2);
+		TestEqual(TEXT("every module has a purpose (LF-SCN-003)"), WithPurpose, 6);
 	});
 }

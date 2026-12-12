@@ -114,3 +114,16 @@ MAP_AfterRejected,"変更後（実行できません: 現在のまま）",LF-UI-
 MAP_AfterReset,"変更後: パズル開始時の状態に戻ります",LF-SAV-012
 MSG_ReturnedToCheckpoint,"チェックポイントに戻りました",LF-PLY-009
 MSG_CheckpointReached,"チェックポイントを更新しました",GR-14
+PURPOSE_Lift,"昇降区画（1F / 2F）",
+PURPOSE_Annex,"別館",
+PURPOSE_Observation,"上層観測室",
+PURPOSE_Storage,"資材庫",
+MODULE_TMAP_HUB,"ハブ",
+MODULE_TMAP_HALL,"ホール",
+MODULE_TMAP_LIFT,"昇降区画",
+MODULE_TMAP_ANNEX,"別館",
+MODULE_TMAP_UPPER,"観測室",
+MODULE_TMAP_STORE,"資材庫",
+LAYOUT_TMAP_Down,"昇降区画を 1F へ",
+LAYOUT_TMAP_Up,"昇降区画を 2F へ",
+TEST_LiftPower,"昇降区画の電源",
