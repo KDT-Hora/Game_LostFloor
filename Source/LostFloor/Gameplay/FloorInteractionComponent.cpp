@@ -5,6 +5,7 @@
 #include "Gameplay/FloorTerminals.h"
 #include "Gameplay/FloorText.h"
 #include "Gameplay/FloorScannerComponent.h"
+#include "Gameplay/FloorMapComponent.h"
 #include "Structure/FloorStructureManager.h"
 #include "Structure/FloorLayoutData.h"
 #include "EnhancedInputComponent.h"
@@ -287,6 +288,11 @@ void UFloorInteractionComponent::UpdateFocus()
 
 void UFloorInteractionComponent::Interact()
 {
+	const UFloorMapComponent* Map = GetOwner()->FindComponentByClass<UFloorMapComponent>();
+	if (Map && Map->IsMapOpen())
+	{
+		return; // マップ表示中の E は階層切替（LF-UI-012）
+	}
 	APawn* Pawn = GetPawn();
 	APlayerController* PC = Cast<APlayerController>(GetOwner());
 	if (AFloorStructureTerminal* Terminal = MenuTerminal.Get())
@@ -476,6 +482,11 @@ FText UFloorInteractionComponent::GetScanProgressText() const
 
 FText UFloorInteractionComponent::GetScanResultText() const
 {
+	const UFloorMapComponent* Map = GetOwner()->FindComponentByClass<UFloorMapComponent>();
+	if (Map && Map->IsMapOpen())
+	{
+		return FText::GetEmpty();
+	}
 	const UFloorScannerComponent* Scanner = GetOwner()->FindComponentByClass<UFloorScannerComponent>();
 	return Scanner ? Scanner->GetResultText() : FText::GetEmpty();
 }

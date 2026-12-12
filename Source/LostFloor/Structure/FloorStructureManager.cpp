@@ -924,6 +924,7 @@ void AFloorStructureManager::GetModulePower(FName ModuleId, int32& OutNodes, int
 FFloorMapState AFloorStructureManager::GetMapState() const
 {
 	FFloorMapState State;
+	State.Grid = GetGridSpec();
 	for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
 	{
 		FFloorMapModule& Entry = State.Modules.AddDefaulted_GetRef();
@@ -949,6 +950,7 @@ FFloorMapState AFloorStructureManager::GetPreviewMapState(const UFloorLayoutData
 	// 決まらなかったモジュールは現在位置（固定上書き後の FinalPlacements を優先, LF-UI-006）
 	TMap<FName, TPair<FIntVector, int32>> Final = Check.FinalPlacements;
 	FFloorMapState State;
+	State.Grid = GetGridSpec();
 	for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
 	{
 		FIntVector Slot;

@@ -12,6 +12,7 @@
 #include "Power/FloorPowerNodeComponent.h"
 #include "Gameplay/FloorInteractionComponent.h"
 #include "Gameplay/FloorScannerComponent.h"
+#include "Gameplay/FloorMapComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Engine/World.h"
@@ -156,6 +157,29 @@ namespace FloorDebug
 			{
 				Scanner->StartScan();
 			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs CmdMap(TEXT("lf.Map"),
+		TEXT("lf.Map open|close|floor <d>|hide|reset|rotate <yaw> <pitch>|zoom <f>|pan <x> <y>|reveal <0|1> : 構造マップの操作"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+			UFloorMapComponent* Map = PC ? PC->FindComponentByClass<UFloorMapComponent>() : nullptr;
+			if (!Map || Args.Num() == 0)
+			{
+				return;
+			}
+			auto Num = [&Args](int32 I) { return Args.IsValidIndex(I) ? FCString::Atof(*Args[I]) : 0.f; };
+			const FString& Op = Args[0];
+			if (Op == TEXT("open")) { Map->OpenMap(); }
+			else if (Op == TEXT("close")) { Map->CloseMap(); }
+			else if (Op == TEXT("floor")) { Map->CycleFloor(FMath::RoundToInt(Num(1))); }
+			else if (Op == TEXT("hide")) { Map->ToggleHideOtherFloors(); }
+			else if (Op == TEXT("reset")) { Map->ResetView(); }
+			else if (Op == TEXT("rotate")) { Map->GetCamera().Rotate(Num(1), Num(2)); }
+			else if (Op == TEXT("zoom")) { Map->GetCamera().ZoomBy(Num(1)); }
+			else if (Op == TEXT("pan")) { Map->GetCamera().PanByScreen(FVector2D(Num(1), Num(2))); }
+			else if (Op == TEXT("reveal")) { Map->SetRevealAll(Num(1) != 0.f); }
 		}));
 
 	static FAutoConsoleCommandWithWorldAndArgs CmdMenuMove(TEXT("lf.Player.MenuMove"),
