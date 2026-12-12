@@ -47,3 +47,5 @@ Blueprintの読み込み確認:
 - `docs/design/03_初期パズル詳細設計.md` 期待状態表 S0〜S5（自動テストの正解）
 - `docs/design/04_Phase1_実装計画.md` タスク T01〜T15。タスクごとにビルド→テスト→push
 - `docs/design/05_仕様確認事項.md` 仕様と違う判断をしたら追記する
+- `docs/design/06_Phase2_実装計画.md` Phase 2（P2-01〜P2-08, 完了）
+- `docs/design/07_Phase3_実装計画.md` Phase 3（P3-01〜P3-11）。§0 の確認事項 Q-26〜29 が承認されるまで内容制作に入らない
