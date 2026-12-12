@@ -51,6 +51,12 @@ public:
 
 	bool HasNode(FName NodeId) const { return NodeIndex.Contains(NodeId); }
 
+	/** 全エッジ（無向、各1回）。デバッグ描画用 */
+	TArray<TPair<FName, FName>> GetLinks() const;
+
+	/** Build に渡したノード（無効なIDを除く） */
+	const TArray<FFloorPowerNodeDesc>& GetNodes() const { return Nodes; }
+
 	/** Build 時に見つかった不正データ（ID重複・他モジュールへの内部配線・未定義ノード）の件数 (LF-DEV-005) */
 	int32 GetDataErrorCount() const { return DataErrorCount; }
 

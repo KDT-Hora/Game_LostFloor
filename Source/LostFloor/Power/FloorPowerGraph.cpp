@@ -146,3 +146,19 @@ bool FFloorPowerGraph::AreConnectorsCurrentlyLinked(FName ConnectorA, FName Conn
 {
 	return !ConnectorA.IsNone() && GetConnectorPartner(ConnectorA) == ConnectorB;
 }
+
+TArray<TPair<FName, FName>> FFloorPowerGraph::GetLinks() const
+{
+	TArray<TPair<FName, FName>> Links;
+	for (int32 I = 0; I < Adjacency.Num(); ++I)
+	{
+		for (const int32 J : Adjacency[I])
+		{
+			if (I < J)
+			{
+				Links.Emplace(Nodes[I].NodeId, Nodes[J].NodeId);
+			}
+		}
+	}
+	return Links;
+}
