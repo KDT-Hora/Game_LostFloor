@@ -28,6 +28,7 @@ void AFloorStructureManager::BeginPlay()
 	RegisterModules();
 	ValidateModules();
 	RecomputeGraphs(/*bImmediate*/ true);
+	InitialSnapshot = CaptureSnapshot(); // パズル初期化の戻り先（LF-SAV-012）
 }
 
 void AFloorStructureManager::HandleDoorStateChanged(AFloorDoor* Door, EFloorDoorState NewState)
@@ -827,4 +828,87 @@ bool AFloorStructureManager::AnchorModule(FName ModuleId)
 bool AFloorStructureManager::ReleaseAnchor(FName ModuleId)
 {
 	return AnchoredModules.Remove(ModuleId) > 0;
+}
+
+FFloorZoneSnapshot AFloorStructureManager::CaptureSnapshot() const
+{
+	FFloorZoneSnapshot Snapshot;
+	if (bStructureChanging)
+	{
+		return Snapshot; // 演出途中の中間Transformは保存しない（LF-SAV-003）
+	}
+	Snapshot.ZoneId = ZoneId;
+	Snapshot.LayoutId = CurrentLayoutId;
+	for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
+	{
+		FFloorModuleSnapshot& Module = Snapshot.Modules.Add(Pair.Key);
+		GetCurrentPlacement(Pair.Value, Module.Slot, Module.YawSteps);
+	}
+	for (const TPair<FName, TObjectPtr<UFloorPowerNodeComponent>>& Pair : PowerNodes)
+	{
+		if (Pair.Value && (Pair.Value->NodeType == EFloorPowerNodeType::Source || Pair.Value->NodeType == EFloorPowerNodeType::Switch))
+		{
+			Snapshot.PowerSwitches.Add(Pair.Key, Pair.Value->IsOn());
+		}
+	}
+	for (const TPair<FName, TObjectPtr<AFloorDoor>>& Pair : Doors)
+	{
+		if (Pair.Value)
+		{
+			// 開閉中は動作完了後の状態で保存する
+			EFloorDoorState State = Pair.Value->GetDoorState();
+			State = State == EFloorDoorState::Opening ? EFloorDoorState::Open : State == EFloorDoorState::Closing ? EFloorDoorState::Closed : State;
+			Snapshot.Doors.Add(Pair.Key, (uint8)State);
+		}
+	}
+	Snapshot.AnchoredModules = AnchoredModules.Array();
+	return Snapshot;
+}
+
+bool AFloorStructureManager::RestoreSnapshot(const FFloorZoneSnapshot& Snapshot)
+{
+	if (bStructureChanging || !Snapshot.IsValid() || Snapshot.ZoneId != ZoneId)
+	{
+		UE_LOG(LogFloorStructure, Warning, TEXT("Zone=%s Restore=Rejected Changing=%d SnapshotZone=%s"),
+			*ZoneId.ToString(), bStructureChanging ? 1 : 0, *Snapshot.ZoneId.ToString());
+		return false;
+	}
+
+	for (const TPair<FName, FFloorModuleSnapshot>& Pair : Snapshot.Modules)
+	{
+		if (AFloorModule* Module = FindModule(Pair.Key))
+		{
+			const FTransform Target = MakeModuleTransform(Pair.Value.Slot, Pair.Value.YawSteps);
+			Module->SetActorLocationAndRotation(Target.GetLocation(), Target.GetRotation());
+			Module->SetModuleState(EFloorModuleState::Normal);
+		}
+	}
+	for (const TPair<FName, bool>& Pair : Snapshot.PowerSwitches)
+	{
+		if (UFloorPowerNodeComponent* Node = FindPowerNode(Pair.Key))
+		{
+			Node->SetOnInternal(Pair.Value);
+		}
+	}
+	{
+		TGuardValue<bool> Guard(bRecomputing, true); // 扉の状態変化通知で途中の再計算をしない
+		for (const TPair<FName, uint8>& Pair : Snapshot.Doors)
+		{
+			if (AFloorDoor* Door = FindDoor(Pair.Key))
+			{
+				Door->SetTargetState((EFloorDoorState)Pair.Value, /*bImmediate*/ true);
+			}
+		}
+	}
+	AnchoredModules = TSet<FName>(Snapshot.AnchoredModules);
+	CurrentLayoutId = Snapshot.LayoutId;
+
+	RecomputeGraphs(/*bImmediate*/ true);
+	UE_LOG(LogFloorStructure, Log, TEXT("Zone=%s Restore=Applied Layout=%s"), *ZoneId.ToString(), *CurrentLayoutId.ToString());
+	return true;
+}
+
+bool AFloorStructureManager::ResetPuzzle()
+{
+	return RestoreSnapshot(InitialSnapshot);
 }
