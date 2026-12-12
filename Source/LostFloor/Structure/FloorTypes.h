@@ -120,6 +120,18 @@ struct FFloorValidationResult
 	UPROPERTY(BlueprintReadOnly, Category = "Validation")
 	TArray<FName> OffendingModules;
 
+	/** 変更後に物理的にも繋がらない必須目的地（DestinationUnreachable の理由, LF-LAY-006） */
+	UPROPERTY(BlueprintReadOnly, Category = "Validation")
+	TArray<FName> UnreachableDestinations;
+
+	/** 物理的には繋がるが意図的ロック（電力・権限）で通れない必須目的地（ConnectedButLocked の理由） */
+	UPROPERTY(BlueprintReadOnly, Category = "Validation")
+	TArray<FName> LockedDestinations;
+
+	/** 孤立許可に無いのに孤立するモジュール（警告のみ, LF-CON-012） */
+	UPROPERTY(BlueprintReadOnly, Category = "Validation")
+	TArray<FName> IsolatedModules;
+
 	/** NotExecutable 以外は実行可（DestinationUnreachable は警告付きで実行可, 決定書 §2.3） */
 	bool IsExecutable() const { return Result != EFloorPreviewResult::NotExecutable; }
 };
