@@ -189,9 +189,16 @@ public:
 	/** BeginPlay 時に取った開始状態 */
 	const FFloorZoneSnapshot& GetInitialSnapshot() const { return InitialSnapshot; }
 
-	/** ID重複・未設定IDなどのデータ検証 (LF-MOD-012 / LF-TST-001)。エラー件数を返す。 */
-	UFUNCTION(BlueprintCallable, Category = "Structure|Debug")
-	int32 ValidateModules() const;
+	/**
+	 * 区画データの一括検証（エディタの詳細パネルのボタン, LF-DEV-005 / LF-TEC-014 / LF-TST-001）。
+	 * ID重複・未定義接続口・許可外/格子外の配置・Layout 検証（全開始配置からの最終配置/掃引）・到達不能・Power Graph 断線を調べ、
+	 * 1件1行でログに出す。不備の件数を返す。
+	 */
+	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Structure|Debug")
+	int32 ValidateZone();
+
+	/** ValidateZone の本体。ログを出さずに不備の一覧を返す（自動テスト用） */
+	TArray<FFloorDataIssueEntry> CollectZoneIssues();
 
 	/** プレイヤーのいるモジュール（現在配置のセルで判定）。モジュール外なら None */
 	UFUNCTION(BlueprintPure, Category = "Structure")
