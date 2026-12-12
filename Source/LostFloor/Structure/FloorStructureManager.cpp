@@ -6,6 +6,7 @@
 #include "Structure/FloorPlacementValidator.h"
 #include "Structure/FloorConnectorComponent.h"
 #include "Power/FloorPowerNodeComponent.h"
+#include "Facility/FloorDoor.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/Character.h"
@@ -25,13 +26,23 @@ void AFloorStructureManager::BeginPlay()
 	Super::BeginPlay();
 	RegisterModules();
 	ValidateModules();
-	RecomputeGraphs();
+	RecomputeGraphs(/*bImmediate*/ true);
+}
+
+void AFloorStructureManager::HandleDoorStateChanged(AFloorDoor* Door, EFloorDoorState NewState)
+{
+	// Manual 扉の開閉などで扉が落ち着いたら通行を更新する（Manager 自身の再計算中・構造変更中は除く）
+	if (!bRecomputing && !bStructureChanging && (NewState == EFloorDoorState::Open || NewState == EFloorDoorState::Closed))
+	{
+		RecomputeGraphs();
+	}
 }
 
 void AFloorStructureManager::RegisterModules()
 {
 	Modules.Reset();
 	PowerNodes.Reset();
+	Doors.Reset();
 	for (TActorIterator<AFloorModule> It(GetWorld()); It; ++It)
 	{
 		AFloorModule* Module = *It;
@@ -52,8 +63,22 @@ void AFloorStructureManager::RegisterModules()
 				PowerNodes.Add(Node->NodeId, Node);
 			}
 		}
+
+		// 扉は所有モジュールに Attach して置く（決定書 §7）
+		TArray<AActor*> Attached;
+		Module->GetAttachedActors(Attached, true, true);
+		for (AActor* Actor : Attached)
+		{
+			AFloorDoor* Door = Cast<AFloorDoor>(Actor);
+			if (Door && !Door->DoorId.IsNone() && !Doors.Contains(Door->DoorId))
+			{
+				Doors.Add(Door->DoorId, Door);
+				Door->OnDoorStateChanged.AddUniqueDynamic(this, &AFloorStructureManager::HandleDoorStateChanged);
+			}
+		}
 	}
-	UE_LOG(LogFloorStructure, Log, TEXT("Zone=%s RegisteredModules=%d PowerNodes=%d"), *ZoneId.ToString(), Modules.Num(), PowerNodes.Num());
+	UE_LOG(LogFloorStructure, Log, TEXT("Zone=%s RegisteredModules=%d PowerNodes=%d Doors=%d"),
+		*ZoneId.ToString(), Modules.Num(), PowerNodes.Num(), Doors.Num());
 }
 
 int32 AFloorStructureManager::ValidateModules() const
@@ -167,11 +192,21 @@ FFloorZoneSimInput AFloorStructureManager::GatherSimInput(const TMap<FName, TPai
 			Input.PowerNodes.Add(Desc);
 		}
 	}
+	for (const TPair<FName, TObjectPtr<AFloorDoor>>& Pair : Doors)
+	{
+		if (const AFloorDoor* Door = Pair.Value)
+		{
+			Input.Doors.Add(Door->MakeDesc(PlayerAccessLevel));
+		}
+	}
 	return Input;
 }
 
-void AFloorStructureManager::RecomputeGraphs()
+void AFloorStructureManager::RecomputeGraphs(bool bImmediate)
 {
+	TGuardValue<bool> Guard(bRecomputing, true);
+
+	// 接続 → 電力 → 扉 → 通行（技術設計書 §5.3）
 	FFloorZoneSimulator::Simulate(GatherSimInput(nullptr), CurrentState);
 
 	for (const TPair<FName, TObjectPtr<UFloorPowerNodeComponent>>& Pair : PowerNodes)
@@ -181,8 +216,36 @@ void AFloorStructureManager::RecomputeGraphs()
 			Node->SetPoweredInternal(CurrentState.Power.IsPowered(Pair.Key));
 		}
 	}
+	for (const TPair<FName, TObjectPtr<AFloorDoor>>& Pair : Doors)
+	{
+		const EFloorDoorState* Target = CurrentState.DoorStates.Find(Pair.Key);
+		if (Pair.Value && Target)
+		{
+			Pair.Value->SetTargetState(*Target, bImmediate);
+		}
+	}
+
+	// 安全シャッター: 物理接続している接続口だけ開く（決定書 §7 / Q-09）。構造変更中は閉じたまま
+	if (!bStructureChanging)
+	{
+		for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
+		{
+			for (UFloorConnectorComponent* Connector : Pair.Value->GetConnectors())
+			{
+				Connector->SetShutterOpen(CurrentState.IsConnectorConnected(Pair.Key, Connector->ConnectorId), bImmediate);
+			}
+		}
+	}
+
 	UE_LOG(LogFloorPower, Log, TEXT("Zone=%s Recompute Connections=%d PoweredNodes=%d"),
 		*ZoneId.ToString(), CurrentState.Physical.GetConnections().Num(), CurrentState.Power.GetPoweredNodes().Num());
+	OnGraphsRecomputed.Broadcast();
+}
+
+AFloorDoor* AFloorStructureManager::FindDoor(FName DoorId) const
+{
+	const TObjectPtr<AFloorDoor>* Found = Doors.Find(DoorId);
+	return Found ? Found->Get() : nullptr;
 }
 
 bool AFloorStructureManager::SetPowerNodeOn(FName NodeId, bool bOn)
@@ -222,20 +285,18 @@ bool AFloorStructureManager::IsModulePhysicallyConnected(FName A, FName B) const
 
 FName AFloorStructureManager::GetPlayerModule() const
 {
-	const UWorld* World = GetWorld();
-	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
-	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-	if (!Pawn)
+	FVector Foot;
+	if (!GetPlayerFootLocation(Foot))
 	{
 		return NAME_None;
 	}
-	const FIntVector Cell = WorldToSlot(Pawn->GetActorLocation());
+	const FFloorGridSpec Grid = GetGridSpec();
 	for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
 	{
 		FIntVector Slot;
 		int32 Yaw = 0;
 		GetCurrentPlacement(Pair.Value, Slot, Yaw);
-		if (Pair.Value->GetOccupiedCells(Slot, Yaw).Contains(Cell))
+		if (FFloorOccupancy::IsInsideCells(Pair.Value->GetOccupiedCells(Slot, Yaw), Foot, Grid))
 		{
 			return Pair.Key;
 		}
@@ -245,6 +306,11 @@ FName AFloorStructureManager::GetPlayerModule() const
 
 bool AFloorStructureManager::GetPlayerFootLocation(FVector& OutLocation) const
 {
+	if (PlayerFootLocationOverride.IsSet())
+	{
+		OutLocation = PlayerFootLocationOverride.GetValue();
+		return true;
+	}
 	const UWorld* World = GetWorld();
 	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
 	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
@@ -418,8 +484,8 @@ FFloorValidationResult AFloorStructureManager::RequestApplyLayout(const UFloorLa
 		}
 	}
 
-	RecomputeGraphs();
 	bStructureChanging = false;
+	RecomputeGraphs();
 	UE_LOG(LogFloorStructure, Log, TEXT("Layout '%s' applied."), *Layout->LayoutId.ToString());
 	OnLayoutApplied.Broadcast(Layout);
 	return Result;

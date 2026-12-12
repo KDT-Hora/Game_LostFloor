@@ -7,6 +7,7 @@
 #include "GameFramework/Actor.h"
 #include "Structure/FloorTypes.h"
 #include "Structure/FloorZoneSimulator.h"
+#include "Facility/FloorDoorTypes.h"
 #include "FloorStructureManager.generated.h"
 
 class AFloorModule;
@@ -15,8 +16,10 @@ class AFloorModule;
 using FFloorConnectorKey = TPair<FName, FName>;
 class UFloorLayoutData;
 class UFloorPowerNodeComponent;
+class AFloorDoor;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFloorLayoutApplied, const UFloorLayoutData*, Layout);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnFloorGraphsRecomputed);
 
 /**
  * 構造変更の唯一の窓口 (LF-TEC-002)。パズル区画ごとに1つ配置する。
@@ -72,6 +75,17 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Structure")
 	FOnFloorLayoutApplied OnLayoutApplied;
+
+	/** 接続・電力・扉・通行を再計算した後（UI・デバッグ表示の更新用） */
+	UPROPERTY(BlueprintAssignable, Category = "Structure")
+	FOnFloorGraphsRecomputed OnGraphsRecomputed;
+
+	/** プレイヤーのアクセス権限（権限ロック扉の判定, LF-DR-005）。Phase 1 は固定値 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Structure|Door", meta = (ClampMin = "0"))
+	int32 PlayerAccessLevel = 0;
+
+	/** 設定するとプレイヤー位置の代わりに使う（足元位置。自動テスト・デバッグ用） */
+	TOptional<FVector> PlayerFootLocationOverride;
 
 	UFUNCTION(BlueprintPure, Category = "Structure")
 	AFloorModule* FindModule(FName ModuleId) const;
@@ -139,10 +153,16 @@ public:
 	const FFloorZoneSimResult& GetCurrentState() const { return CurrentState; }
 
 	/** 現在配置で接続 → 電力 → 扉 → 通行を再計算し、各コンポーネントへ反映する */
-	void RecomputeGraphs();
+	void RecomputeGraphs(bool bImmediate = false);
+
+	UFUNCTION(BlueprintPure, Category = "Structure|Door")
+	AFloorDoor* FindDoor(FName DoorId) const;
 
 protected:
 	virtual void BeginPlay() override;
+
+	UFUNCTION()
+	void HandleDoorStateChanged(AFloorDoor* Door, EFloorDoorState NewState);
 
 	/** レベル内の AFloorModule と所属する電力ノードを収集して登録する */
 	void RegisterModules();
@@ -178,6 +198,11 @@ private:
 
 	UPROPERTY(Transient)
 	TSet<FName> AnchoredModules;
+
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<AFloorDoor>> Doors;
+
+	bool bRecomputing = false;
 
 	FFloorZoneSimResult CurrentState;
 
