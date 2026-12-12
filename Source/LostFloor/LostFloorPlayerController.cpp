@@ -12,6 +12,7 @@
 #include "Gameplay/FloorCameraCutawayComponent.h"
 #include "Gameplay/FloorScannerComponent.h"
 #include "Gameplay/FloorMapComponent.h"
+#include "Gameplay/FloorRespawnComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -24,6 +25,7 @@ ALostFloorPlayerController::ALostFloorPlayerController()
 	CameraCutaway = CreateDefaultSubobject<UFloorCameraCutawayComponent>(TEXT("CameraCutaway"));
 	Scanner = CreateDefaultSubobject<UFloorScannerComponent>(TEXT("Scanner"));
 	Map = CreateDefaultSubobject<UFloorMapComponent>(TEXT("Map"));
+	Respawn = CreateDefaultSubobject<UFloorRespawnComponent>(TEXT("Respawn"));
 }
 
 void ALostFloorPlayerController::BeginPlay()
