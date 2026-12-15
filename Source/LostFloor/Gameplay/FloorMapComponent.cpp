@@ -4,6 +4,7 @@
 #include "Gameplay/SFloorStructureMap.h"
 #include "Gameplay/FloorExplorationSubsystem.h"
 #include "Gameplay/FloorInteractionComponent.h"
+#include "Gameplay/FloorScreenFlowComponent.h"
 #include "Gameplay/FloorText.h"
 #include "Structure/FloorStructureManager.h"
 #include "Engine/GameViewportClient.h"
@@ -89,6 +90,15 @@ void UFloorMapComponent::OpenMap()
 	{
 		return; // 端末操作中は開かない
 	}
+	UFloorScreenFlowComponent* ScreenFlow = GetOwner()->FindComponentByClass<UFloorScreenFlowComponent>();
+	if (ScreenFlow && ScreenFlow->IsFrontEndOpen())
+	{
+		return; // タイトル・ロード中は開かない
+	}
+	if (ScreenFlow)
+	{
+		ScreenFlow->AddPauseReason(TEXT("Map")); // マップを開いても世界は進まない（LF-FLW-005）
+	}
 	bOpen = true;
 	RefreshScene();
 	// プレイヤーのいる階層・位置を中心に開く
@@ -111,6 +121,10 @@ void UFloorMapComponent::OpenMap()
 void UFloorMapComponent::CloseMap()
 {
 	bOpen = false;
+	if (UFloorScreenFlowComponent* ScreenFlow = GetOwner() ? GetOwner()->FindComponentByClass<UFloorScreenFlowComponent>() : nullptr)
+	{
+		ScreenFlow->RemovePauseReason(TEXT("Map"));
+	}
 	APlayerController* PC = Cast<APlayerController>(GetOwner());
 	if (bIgnoringInput)
 	{

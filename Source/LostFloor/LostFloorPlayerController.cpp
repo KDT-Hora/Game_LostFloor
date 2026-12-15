@@ -13,6 +13,7 @@
 #include "Gameplay/FloorScannerComponent.h"
 #include "Gameplay/FloorMapComponent.h"
 #include "Gameplay/FloorRespawnComponent.h"
+#include "Gameplay/FloorScreenFlowComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -26,6 +27,7 @@ ALostFloorPlayerController::ALostFloorPlayerController()
 	Scanner = CreateDefaultSubobject<UFloorScannerComponent>(TEXT("Scanner"));
 	Map = CreateDefaultSubobject<UFloorMapComponent>(TEXT("Map"));
 	Respawn = CreateDefaultSubobject<UFloorRespawnComponent>(TEXT("Respawn"));
+	ScreenFlow = CreateDefaultSubobject<UFloorScreenFlowComponent>(TEXT("ScreenFlow"));
 }
 
 void ALostFloorPlayerController::BeginPlay()
