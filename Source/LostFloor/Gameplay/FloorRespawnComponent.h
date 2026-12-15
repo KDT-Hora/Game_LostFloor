@@ -76,6 +76,19 @@ public:
 	/** 完了した自動イベントの Layout を、記録中のチェックポイントのその区画に含める（05 Q-31: 落下復帰でイベント前に戻さない） */
 	void ApplyLayoutToCheckpoint(FName ZoneId, const class UFloorLayoutData* Layout);
 
+	/**
+	 * 緊急復帰（ポーズメニュー, LF-SAV-013）。今いるパズル区画（区画外なら最後にいた区画）を開始状態へ戻し（端末の初期化と同じ, LF-SAV-012）、
+	 * 区画の入口へ移す。記録・探索・権限は残る（LF-TST-028）。構造変更中・区画が分からないときは false。確認は呼び出し側（UI）で行う
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Respawn")
+	bool EmergencyReturn();
+
+	UFUNCTION(BlueprintPure, Category = "Respawn")
+	bool CanEmergencyReturn() const;
+
+	/** 今いる（区画外なら最後にいた）パズル区画 */
+	AFloorStructureManager* GetCurrentZoneManager() const;
+
 	/** 構造変更中で戻せなかったスナップショットがある */
 	bool HasPendingRestore() const { return PendingRestore.Num() > 0; }
 
@@ -101,4 +114,7 @@ protected:
 
 	TMap<TWeakObjectPtr<AFloorStructureManager>, FFloorZoneSnapshot> Snapshots;
 	TMap<TWeakObjectPtr<AFloorStructureManager>, FFloorZoneSnapshot> PendingRestore;
+	TWeakObjectPtr<AFloorStructureManager> LastZone;
+	/** 今いる区画を探して LastZone を更新する */
+	void UpdateCurrentZone();
 };

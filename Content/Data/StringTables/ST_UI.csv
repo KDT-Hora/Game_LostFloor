@@ -142,3 +142,5 @@ EVT_Reason_Invalid,"構造変更の条件が整っていません",
 MSG_DeviceStarted,"起動しました",LF-AUT-001
 MSG_DeviceAlreadyStarted,"起動済みです",
 UI_DeviceStarted,"{0}（起動済み）",
+MSG_EmergencyReturned,"区画の入口へ戻り、区画を開始状態に戻しました",LF-SAV-013
+UI_EmergencyReturnConfirm,"区画の入口へ戻り、この区画の構造・電源・扉を開始状態に戻します。記録と権限は残ります。よろしいですか？",LF-SAV-013

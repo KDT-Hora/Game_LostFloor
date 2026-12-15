@@ -152,6 +152,9 @@ protected:
 	UFUNCTION()
 	void HandleRolledBack(const UFloorLayoutData* RolledBackLayout);
 
+	/** パズル初期化・緊急復帰（LF-SAV-012 / 013）: 未完了なら待機に戻す（進入トリガーは入り直せば再び発生） */
+	void HandlePuzzleReset();
+
 	EFloorEventState State = EFloorEventState::Idle;
 	EFloorEventBlockReason BlockReason = EFloorEventBlockReason::None;
 	float WarningRemaining = 0.f;

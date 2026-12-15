@@ -179,6 +179,7 @@ void UFloorRespawnComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		CaptureStartCheckpoint();
 		return;
 	}
+	UpdateCurrentZone();
 	if (PendingRestore.Num() > 0)
 	{
 		TryRestorePending();
@@ -294,4 +295,77 @@ void UFloorRespawnComponent::ApplyLayoutToCheckpoint(FName ZoneId, const UFloorL
 		}
 		Pair.Value.LayoutId = Layout->LayoutId;
 	}
+}
+
+void UFloorRespawnComponent::UpdateCurrentZone()
+{
+	for (TActorIterator<AFloorStructureManager> It(GetWorld()); It; ++It)
+	{
+		if (!It->GetPlayerModule().IsNone())
+		{
+			LastZone = *It;
+			return;
+		}
+	}
+}
+
+AFloorStructureManager* UFloorRespawnComponent::GetCurrentZoneManager() const
+{
+	for (TActorIterator<AFloorStructureManager> It(GetWorld()); It; ++It)
+	{
+		if (!It->GetPlayerModule().IsNone())
+		{
+			return *It;
+		}
+	}
+	return LastZone.Get();
+}
+
+bool UFloorRespawnComponent::CanEmergencyReturn() const
+{
+	const AFloorStructureManager* Manager = GetCurrentZoneManager();
+	FTransform Entrance;
+	return Manager && GetPawn() && !Manager->IsStructureChanging() && Manager->GetEntranceTransform(Entrance);
+}
+
+bool UFloorRespawnComponent::EmergencyReturn()
+{
+	AFloorStructureManager* Manager = GetCurrentZoneManager();
+	APawn* Pawn = GetPawn();
+	FTransform Entrance;
+	if (!Manager || !Pawn || Manager->IsStructureChanging() || !Manager->GetEntranceTransform(Entrance))
+	{
+		UE_LOG(LogFloorStructure, Warning, TEXT("[EmergencyReturn] refused (zone=%s)"), Manager ? *Manager->ZoneId.ToString() : TEXT("none"));
+		return false;
+	}
+	// 端末の「パズルを初期化」と同じ開始状態へ（LF-SAV-012 / LF-TST-023）。記録・探索・権限は触らない
+	if (!Manager->ResetPuzzle())
+	{
+		return false;
+	}
+	if (UFloorInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UFloorInteractionComponent>())
+	{
+		Interaction->CloseMenu();
+		Interaction->ShowMessage(FloorText::Get(TEXT("MSG_EmergencyReturned")));
+	}
+	if (UFloorMapComponent* Map = GetOwner()->FindComponentByClass<UFloorMapComponent>())
+	{
+		Map->CloseMap();
+	}
+	const ACharacter* Character = Cast<ACharacter>(Pawn);
+	const float HalfHeight = Character && Character->GetCapsuleComponent() ? Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 0.f;
+	Pawn->SetActorLocationAndRotation(Entrance.GetLocation() + FVector(0.f, 0.f, HalfHeight + 2.f), Entrance.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
+	if (Character && Character->GetCharacterMovement())
+	{
+		Character->GetCharacterMovement()->StopMovementImmediately();
+	}
+	if (APlayerController* PC = Cast<APlayerController>(GetOwner()))
+	{
+		PC->SetControlRotation(FRotator(-30.f, Entrance.Rotator().Yaw, 0.f));
+	}
+	LastGroundedZ = Entrance.GetLocation().Z;
+	SafeRemaining = SafeTime;
+	LastZone = Manager;
+	UE_LOG(LogFloorStructure, Log, TEXT("[EmergencyReturn] Zone=%s"), *Manager->ZoneId.ToString());
+	return true;
 }

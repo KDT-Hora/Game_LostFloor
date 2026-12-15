@@ -42,6 +42,7 @@ void AFloorStructureEvent::BeginPlay()
 		Manager->RegisterEventLayout(Layout);
 		Manager->OnLayoutApplied.AddDynamic(this, &AFloorStructureEvent::HandleLayoutApplied);
 		Manager->OnStructureChangeRolledBack.AddDynamic(this, &AFloorStructureEvent::HandleRolledBack);
+		Manager->OnPuzzleReset.AddUObject(this, &AFloorStructureEvent::HandlePuzzleReset);
 		bBound = true;
 	}
 	else
@@ -285,4 +286,14 @@ AFloorStructureEvent* AFloorStructureEvent::FindDisplayed(const UWorld* World)
 		}
 	}
 	return nullptr;
+}
+
+void AFloorStructureEvent::HandlePuzzleReset()
+{
+	if (State == EFloorEventState::Warning || State == EFloorEventState::Deferred || State == EFloorEventState::Pending)
+	{
+		BlockReason = EFloorEventBlockReason::None;
+		WarningRemaining = 0.f;
+		SetState(EFloorEventState::Idle);
+	}
 }

@@ -905,7 +905,36 @@ bool AFloorStructureManager::RestoreSnapshot(const FFloorZoneSnapshot& Snapshot)
 
 bool AFloorStructureManager::ResetPuzzle()
 {
-	return RestoreSnapshot(InitialSnapshot);
+	if (!RestoreSnapshot(InitialSnapshot))
+	{
+		return false;
+	}
+	OnPuzzleReset.Broadcast();
+	return true;
+}
+
+bool AFloorStructureManager::GetEntranceTransform(FTransform& OutTransform) const
+{
+	const AFloorModule* Entrance = EntranceModule.IsNone() ? nullptr : FindModule(EntranceModule);
+	if (!Entrance)
+	{
+		// 指定なし: 最初に登録された固定モジュール
+		for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
+		{
+			if (Pair.Value && !Pair.Value->bIsMovable)
+			{
+				Entrance = Pair.Value;
+				break;
+			}
+		}
+	}
+	if (!Entrance)
+	{
+		return false;
+	}
+	const FTransform ModuleTransform = Entrance->GetActorTransform();
+	OutTransform = FTransform(FRotator(0.f, ModuleTransform.Rotator().Yaw + EntranceYaw, 0.f), ModuleTransform.TransformPosition(EntranceLocalOffset));
+	return true;
 }
 
 void AFloorStructureManager::GetModulePower(FName ModuleId, int32& OutNodes, int32& OutPowered) const
