@@ -123,3 +123,13 @@ protected:
 
 	bool bCompleted = false;
 };
+
+/** 整備端末（MAIN SHAFT, LF-SAV-015）。手動保存する。保存先は今のスロット（未選択ならスロット 1）。構造変更中などは拒否 */
+UCLASS(Blueprintable)
+class LOSTFLOOR_API AFloorMaintenanceTerminal : public AFloorInteractable
+{
+	GENERATED_BODY()
+
+public:
+	virtual FText Interact(APlayerController* Controller) override;
+};

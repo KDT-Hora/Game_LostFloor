@@ -64,6 +64,15 @@ public:
 
 	const FTransform& GetRespawnTransform() const { return RespawnTransform; }
 
+	/** 記録中のチェックポイントのスナップショット（セーブ用, LF-SAV-011） */
+	void GetCheckpointSnapshots(TArray<FFloorZoneSnapshot>& Out) const;
+
+	/**
+	 * セーブから読んだチェックポイントを記録し、そこへ戻す（ロード, P3-03）。区画は ZoneId で対応付ける。
+	 * 「チェックポイントに戻りました」の表示と OnReturnedToCheckpoint は出さない。対応する区画が無いスナップショットがあれば false
+	 */
+	bool LoadCheckpoint(FName Id, const FTransform& Transform, const TArray<FFloorZoneSnapshot>& Zones);
+
 	/** 構造変更中で戻せなかったスナップショットがある */
 	bool HasPendingRestore() const { return PendingRestore.Num() > 0; }
 
@@ -71,6 +80,8 @@ public:
 
 protected:
 	void ReturnToCheckpoint(EFloorFailureKind Kind);
+	/** スナップショットの復元と自キャラの移動（復帰とロードで共通） */
+	void RestoreAndTeleport();
 	void TryRestorePending();
 	bool AnyStructureChanging() const;
 	bool CaptureAt(const FTransform& Transform, FName Id);

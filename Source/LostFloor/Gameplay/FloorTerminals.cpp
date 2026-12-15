@@ -1,6 +1,7 @@
 // LOST FLOOR - 構造制御端末・電源端末・到達判定
 
 #include "Gameplay/FloorTerminals.h"
+#include "Save/FloorSaveSubsystem.h"
 #include "Gameplay/FloorText.h"
 #include "Structure/FloorStructureManager.h"
 #include "Structure/FloorLayoutData.h"
@@ -217,4 +218,22 @@ void AFloorGoal::HandleOverlap(UPrimitiveComponent*, AActor* OtherActor, UPrimit
 	bCompleted = true;
 	UE_LOG(LogFloorStructure, Log, TEXT("[Goal] Zone=%s Reached by %s"), *ZoneId.ToString(), *Pawn->GetName());
 	OnGoalReached.Broadcast(this);
+}
+
+// ---------------------------------------------------------------- 整備端末 (LF-SAV-015)
+
+FText AFloorMaintenanceTerminal::Interact(APlayerController* Controller)
+{
+	UFloorSaveSubsystem* Save = GetWorld() ? GetWorld()->GetSubsystem<UFloorSaveSubsystem>() : nullptr;
+	if (!Save)
+	{
+		return FloorText::Get(TEXT("MSG_SaveRejected"));
+	}
+	const int32 Slot = UFloorSaveSubsystem::IsValidSlot(Save->GetActiveSlot()) ? Save->GetActiveSlot() : 1;
+	if (Save->ManualSave(Slot) != EFloorSaveResult::Saved)
+	{
+		return FloorText::Get(TEXT("MSG_SaveRejected"));
+	}
+	K2_OnInteracted(Controller);
+	return FloorText::Get(TEXT("UI_Saved"));
 }

@@ -23,6 +23,7 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Text/STextBlock.h"
+#include "Save/FloorSaveSubsystem.h"
 #include "Styling/CoreStyle.h"
 
 namespace
@@ -151,6 +152,19 @@ namespace
 				.Visibility(Visible([](const UFloorInteractionComponent& C) { return !C.GetPromptText().IsEmpty(); }))
 				[
 					SNew(STextBlock).Font(Font(18)).Text(TextOf(&UFloorInteractionComponent::GetPromptText))
+				]
+			]
+			// 保存通知（LF-SAV-009: 小さく右上に 2 秒）
+			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(32.f)
+			[
+				SNew(SBorder).BorderImage(Panel).BorderBackgroundColor(PanelColor).Padding(12.f, 6.f)
+				.Visibility(Visible([](const UFloorInteractionComponent& C)
+				{
+					const UFloorSaveSubsystem* Save = C.GetWorld() ? C.GetWorld()->GetSubsystem<UFloorSaveSubsystem>() : nullptr;
+					return Save && Save->GetSecondsSinceLastSave() < 2.f;
+				}))
+				[
+					SNew(STextBlock).Font(Font(14)).Text(FloorText::Get(TEXT("UI_Saved")))
 				]
 			]
 			// 完了 (LF-PUZ-012)

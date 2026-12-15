@@ -6,6 +6,7 @@
 #include "Gameplay/FloorMapComponent.h"
 #include "Gameplay/FloorText.h"
 #include "Structure/FloorStructureManager.h"
+#include "Save/FloorSaveSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -82,6 +83,11 @@ bool UFloorRespawnComponent::ActivateCheckpoint(AFloorCheckpoint* Checkpoint)
 	}
 	bCheckpointOverridesFallLimit = Checkpoint->bOverrideFallLimit;
 	CheckpointFallLimitZ = Checkpoint->FallLimitZ;
+	// チェックポイント到達で自動保存（LF-SAV-001）
+	if (UFloorSaveSubsystem* Save = GetWorld() ? GetWorld()->GetSubsystem<UFloorSaveSubsystem>() : nullptr)
+	{
+		Save->RequestAutoSave(TEXT("Checkpoint"));
+	}
 	return true;
 }
 
@@ -97,8 +103,6 @@ bool UFloorRespawnComponent::ReportFailure(EFloorFailureKind Kind)
 
 void UFloorRespawnComponent::ReturnToCheckpoint(EFloorFailureKind Kind)
 {
-	APawn* Pawn = GetPawn();
-	APlayerController* PC = Cast<APlayerController>(GetOwner());
 	UE_LOG(LogFloorStructure, Log, TEXT("[Respawn] Reason=%s Checkpoint=%s"), *StaticEnum<EFloorFailureKind>()->GetNameStringByValue((int64)Kind), *CheckpointId.ToString());
 
 	// 開いている画面を閉じ、移動ロックを残さない（LF-PLY-008）
@@ -112,9 +116,22 @@ void UFloorRespawnComponent::ReturnToCheckpoint(EFloorFailureKind Kind)
 		Map->CloseMap();
 	}
 
+	RestoreAndTeleport();
+	OnReturnedToCheckpoint.Broadcast(Kind);
+}
+
+void UFloorRespawnComponent::RestoreAndTeleport()
+{
+	APawn* Pawn = GetPawn();
+	APlayerController* PC = Cast<APlayerController>(GetOwner());
+
 	// 構造・電力・扉・アンカーを記録時へ戻す（GR-14）。変更中なら終わってから
 	PendingRestore = Snapshots;
 	TryRestorePending();
+	if (!Pawn)
+	{
+		return;
+	}
 
 	// 位置を戻す
 	const ACharacter* Character = Cast<ACharacter>(Pawn);
@@ -130,7 +147,6 @@ void UFloorRespawnComponent::ReturnToCheckpoint(EFloorFailureKind Kind)
 	}
 	LastGroundedZ = RespawnTransform.GetLocation().Z;
 	SafeRemaining = SafeTime;
-	OnReturnedToCheckpoint.Broadcast(Kind);
 }
 
 void UFloorRespawnComponent::TryRestorePending()
@@ -201,4 +217,56 @@ void UFloorRespawnComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	{
 		ReportFailure(EFloorFailureKind::Fall);
 	}
+}
+
+void UFloorRespawnComponent::GetCheckpointSnapshots(TArray<FFloorZoneSnapshot>& Out) const
+{
+	Out.Reset();
+	for (const TPair<TWeakObjectPtr<AFloorStructureManager>, FFloorZoneSnapshot>& Pair : Snapshots)
+	{
+		Out.Add(Pair.Value);
+	}
+}
+
+bool UFloorRespawnComponent::LoadCheckpoint(FName Id, const FTransform& Transform, const TArray<FFloorZoneSnapshot>& Zones)
+{
+	bool bAllMatched = true;
+	Snapshots.Reset();
+	for (const FFloorZoneSnapshot& Zone : Zones)
+	{
+		AFloorStructureManager* Found = nullptr;
+		for (TActorIterator<AFloorStructureManager> It(GetWorld()); It; ++It)
+		{
+			if (It->ZoneId == Zone.ZoneId)
+			{
+				Found = *It;
+				break;
+			}
+		}
+		if (Found)
+		{
+			Snapshots.Add(Found, Zone);
+		}
+		else
+		{
+			bAllMatched = false;
+			UE_LOG(LogFloorStructure, Warning, TEXT("[Checkpoint] Load: zone %s not found"), *Zone.ZoneId.ToString());
+		}
+	}
+	bHasCheckpoint = true;
+	CheckpointId = Id;
+	RespawnTransform = Transform;
+	bCheckpointOverridesFallLimit = false;
+	for (TActorIterator<AFloorCheckpoint> It(GetWorld()); It; ++It)
+	{
+		if ((It->CheckpointId.IsNone() ? It->GetFName() : It->CheckpointId) == Id)
+		{
+			bCheckpointOverridesFallLimit = It->bOverrideFallLimit;
+			CheckpointFallLimitZ = It->FallLimitZ;
+			break;
+		}
+	}
+	UE_LOG(LogFloorStructure, Log, TEXT("[Checkpoint] Load Id=%s Zones=%d"), *Id.ToString(), Snapshots.Num());
+	RestoreAndTeleport();
+	return bAllMatched;
 }
