@@ -93,6 +93,23 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure")
 	TArray<TObjectPtr<UFloorLayoutData>> AvailableLayouts;
 
+	/** 区画の入口（緊急復帰の戻り先, LF-SAV-013）。固定モジュールを指定する。None なら最初に登録された固定モジュール */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Entrance")
+	FName EntranceModule;
+
+	/** 入口モジュールのピボット（床面中心）からの位置 cm と向き */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Entrance")
+	FVector EntranceLocalOffset = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Entrance")
+	float EntranceYaw = 0.f;
+
+	/** パズル初期化（端末・緊急復帰）が行われた。自動イベントは未完了なら待機に戻る */
+	FSimpleMulticastDelegate OnPuzzleReset;
+
+	/** 入口の足元位置と向き（ワールド）。入口が決められなければ false */
+	bool GetEntranceTransform(FTransform& OutTransform) const;
+
 	/** 同時固定数の上限（初期1, 強化で2, LF-ANC-004） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Anchor", meta = (ClampMin = "1", ClampMax = "2"))
 	int32 MaxAnchorCount = 1;
