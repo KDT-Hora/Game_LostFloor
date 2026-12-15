@@ -133,3 +133,17 @@ class LOSTFLOOR_API AFloorMaintenanceTerminal : public AFloorInteractable
 public:
 	virtual FText Interact(APlayerController* Controller) override;
 };
+
+/** 設備の起動盤（LF-AUT-001 の設備起動トリガー）。操作すると自動構造変更 Event を発生させる。2 回目以降は「起動済み」 */
+UCLASS(Blueprintable)
+class LOSTFLOOR_API AFloorEventDevice : public AFloorInteractable
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terminal")
+	TObjectPtr<class AFloorStructureEvent> Event;
+
+	virtual FText Interact(APlayerController* Controller) override;
+	virtual FText GetPromptLabel() const override;
+};

@@ -212,8 +212,17 @@ public:
 	 */
 	TArray<FFloorDataIssueEntry> ValidateSnapshot(const FFloorZoneSnapshot& Snapshot) const;
 
-	/** この区画の Layout として知っている ID か（使える Layout・開始時の Layout。None は開始時の配置として可） */
+	/** この区画の Layout として知っている ID か（使える Layout・自動イベントの Layout・開始時の Layout。None は開始時の配置として可） */
 	bool IsKnownLayoutId(FName LayoutId) const;
+
+	/** 自動イベント専用の Layout を登録する（端末には出さない。セーブ検証で既知として扱う, P3-05） */
+	void RegisterEventLayout(UFloorLayoutData* Layout);
+
+	/**
+	 * 完了した自動イベントの Layout を区画の開始状態に含める（05 Q-31）。
+	 * パズル初期化・緊急復帰・セーブ検証の復旧先がこの開始状態になる。配置だけを変え、電力・扉は元の開始状態のまま
+	 */
+	void ApplyLayoutToStartState(const UFloorLayoutData* Layout);
 
 	/** プレイヤーのいるモジュール（現在配置のセルで判定）。モジュール外なら None */
 	UFUNCTION(BlueprintPure, Category = "Structure")
@@ -334,6 +343,9 @@ private:
 
 	UPROPERTY(Transient)
 	TSet<FName> AnchoredModules;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UFloorLayoutData>> EventLayouts;
 
 	UPROPERTY(Transient)
 	TMap<FName, TObjectPtr<AFloorDoor>> Doors;

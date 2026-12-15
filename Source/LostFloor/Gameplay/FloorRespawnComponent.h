@@ -73,6 +73,9 @@ public:
 	 */
 	bool LoadCheckpoint(FName Id, const FTransform& Transform, const TArray<FFloorZoneSnapshot>& Zones);
 
+	/** 完了した自動イベントの Layout を、記録中のチェックポイントのその区画に含める（05 Q-31: 落下復帰でイベント前に戻さない） */
+	void ApplyLayoutToCheckpoint(FName ZoneId, const class UFloorLayoutData* Layout);
+
 	/** 構造変更中で戻せなかったスナップショットがある */
 	bool HasPendingRestore() const { return PendingRestore.Num() > 0; }
 

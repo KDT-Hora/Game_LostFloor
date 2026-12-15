@@ -6,6 +6,7 @@
 #include "Gameplay/FloorMapComponent.h"
 #include "Gameplay/FloorText.h"
 #include "Structure/FloorStructureManager.h"
+#include "Structure/FloorLayoutData.h"
 #include "Save/FloorSaveSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/Character.h"
@@ -269,4 +270,28 @@ bool UFloorRespawnComponent::LoadCheckpoint(FName Id, const FTransform& Transfor
 	UE_LOG(LogFloorStructure, Log, TEXT("[Checkpoint] Load Id=%s Zones=%d"), *Id.ToString(), Snapshots.Num());
 	RestoreAndTeleport();
 	return bAllMatched;
+}
+
+void UFloorRespawnComponent::ApplyLayoutToCheckpoint(FName ZoneId, const UFloorLayoutData* Layout)
+{
+	if (!Layout)
+	{
+		return;
+	}
+	for (TPair<TWeakObjectPtr<AFloorStructureManager>, FFloorZoneSnapshot>& Pair : Snapshots)
+	{
+		if (Pair.Value.ZoneId != ZoneId)
+		{
+			continue;
+		}
+		for (const FFloorModulePlacement& Placement : Layout->Placements)
+		{
+			if (FFloorModuleSnapshot* Module = Pair.Value.Modules.Find(Placement.ModuleId))
+			{
+				Module->Slot = Placement.TargetSlot;
+				Module->YawSteps = Placement.TargetYawSteps;
+			}
+		}
+		Pair.Value.LayoutId = Layout->LayoutId;
+	}
 }
