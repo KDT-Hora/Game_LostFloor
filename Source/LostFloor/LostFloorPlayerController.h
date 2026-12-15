@@ -14,6 +14,7 @@ class UFloorCameraCutawayComponent;
 class UFloorScannerComponent;
 class UFloorMapComponent;
 class UFloorRespawnComponent;
+class UFloorScreenFlowComponent;
 
 /**
  *  Basic PlayerController class for a third person game
@@ -46,6 +47,10 @@ public:
 	/** 落下時のチェックポイント復帰（GR-09 / LF-PLY-011 / GR-14） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LostFloor")
 	TObjectPtr<UFloorRespawnComponent> Respawn;
+
+	/** タイトル・スロット・ポーズ・ロード表示・操作ガイドと世界の停止（LF-FLW-001〜005 / 011 / 013） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LostFloor")
+	TObjectPtr<UFloorScreenFlowComponent> ScreenFlow;
 
 	/** カメラと自キャラの間の壁を切り欠く（LF-PLY-001, 05 Q-24） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LostFloor")

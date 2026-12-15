@@ -61,6 +61,7 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Respawn")
 	bool IsInSafeTime() const { return SafeRemaining > 0.f; }
+	float GetSafeRemaining() const { return SafeRemaining; }
 
 	const FTransform& GetRespawnTransform() const { return RespawnTransform; }
 

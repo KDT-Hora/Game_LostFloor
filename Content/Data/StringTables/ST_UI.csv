@@ -144,3 +144,40 @@ MSG_DeviceAlreadyStarted,"起動済みです",
 UI_DeviceStarted,"{0}（起動済み）",
 MSG_EmergencyReturned,"区画の入口へ戻り、区画を開始状態に戻しました",LF-SAV-013
 UI_EmergencyReturnConfirm,"区画の入口へ戻り、この区画の構造・電源・扉を開始状態に戻します。記録と権限は残ります。よろしいですか？",LF-SAV-013
+UI_Title,"LOST FLOOR",LF-FLW-001 タイトル
+UI_Title_NewGame,"ニューゲーム",LF-FLW-001
+UI_Title_Continue,"コンティニュー",LF-FLW-001 / LF-FLW-003 最後に保存したスロット
+UI_Title_Load,"ロード",LF-FLW-001
+UI_Title_Quit,"終了",LF-FLW-001
+UI_SlotSelect_NewGame,"ニューゲーム — スロットを選んでください",LF-FLW-002
+UI_SlotSelect_Load,"ロード — スロットを選んでください",LF-FLW-003
+UI_SlotLabel,"スロット {0}：{1}",{0}=番号 {1}=内容
+UI_SlotDetail,"{0} ／ 最終更新 {1} ／ プレイ時間 {2}",LF-FLW-003 {0}=エリア {1}=日時 {2}=時間
+UI_SlotEmpty,"空き",
+UI_SlotCorrupt,"読み込めないデータです（破損または新しい版のデータ）",LF-FLW-003 選ぶ前に警告
+UI_ItemDisabled,"{0}（選べません）",
+UI_Back,"戻る",
+UI_Yes,"はい",
+UI_No,"いいえ",
+UI_Confirm,"確認",
+UI_ConfirmOverwrite,"スロット {0} のセーブを消して、新しく始めます。よろしいですか？",LF-FLW-002 上書き確認
+UI_ConfirmReturnToTitle,"タイトルへ戻ります。最後の保存より後の進行は失われます。よろしいですか？",LF-FLW-004
+UI_Pause,"一時停止",LF-FLW-004
+UI_Pause_Resume,"再開",LF-FLW-004
+UI_Pause_Map,"構造マップ",LF-FLW-004
+UI_Pause_Guides,"操作ガイド",LF-FLW-013 既読ガイドの再確認
+UI_Pause_EmergencyReturn,"緊急復帰（区画の入口へ）",LF-SAV-013
+UI_Pause_Title,"タイトルへ戻る",LF-FLW-004
+UI_MenuKeys,"↑↓ / 十字キー：選択　Enter / A：決定　Esc / B：戻る",
+UI_Loading,"ロード中",LF-FLW-011
+UI_LoadingDetail,"ロード中 — {0}　　{1}",LF-FLW-011 {0}=エリア名 {1}=ヒント
+UI_LoadingHint,"構造マップ（M）で、つながっていない接続口を確かめられます",LF-FLW-011 短い操作ヒント
+AREA_Unknown,"不明な区域",
+AREA_AREA01,"AREA01 MAINTENANCE",08 AREA01（AreaId=AREA01）
+MSG_EmergencyReturnRefused,"今は緊急復帰できません（構造変更中）",LF-SAV-013
+GUIDE_Move_Title,"基本操作",LF-FLW-013
+GUIDE_Move_Body,"WASD / 左スティック：移動　マウス / 右スティック：視点　Space / A：ジャンプ　Shift：走る　C：しゃがむ　Esc / P / Menu：一時停止",LF-FLW-013
+GUIDE_ScanMap_Title,"スキャンと構造マップ",LF-FLW-013
+GUIDE_ScanMap_Body,"F / Y：周囲をスキャン　M / Tab / View：構造マップ（つながり・電力・扉を確かめる）",LF-FLW-013
+GUIDE_Interact_Title,"端末の操作",LF-FLW-013
+GUIDE_Interact_Body,"E / X：端末を使う　↑↓：項目を選ぶ　Q / Esc：閉じる",LF-FLW-013
