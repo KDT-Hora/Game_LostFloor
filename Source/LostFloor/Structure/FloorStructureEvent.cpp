@@ -6,6 +6,7 @@
 #include "Structure/FloorLayoutData.h"
 #include "Save/FloorSaveSubsystem.h"
 #include "Gameplay/FloorRespawnComponent.h"
+#include "Gameplay/FloorInteractionComponent.h"
 #include "Gameplay/FloorText.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
@@ -74,6 +75,13 @@ bool AFloorStructureEvent::Trigger()
 	WarningRemaining = WarningSeconds;
 	BlockReason = EFloorEventBlockReason::None;
 	SetState(EFloorEventState::Warning);
+	if (!TriggeredFlag.IsNone())
+	{
+		if (UFloorSaveSubsystem* Save = GetWorld()->GetSubsystem<UFloorSaveSubsystem>())
+		{
+			Save->SetFlag(TriggeredFlag);
+		}
+	}
 	if (WarningSeconds <= 0.f)
 	{
 		TryExecute();
@@ -173,11 +181,19 @@ void AFloorStructureEvent::Complete()
 		{
 			Respawn->ApplyLayoutToCheckpoint(ZoneId, Layout);
 		}
+		if (UFloorInteractionComponent* Interaction = !CompletedMessage.IsEmpty() && It->IsValid() ? (*It)->FindComponentByClass<UFloorInteractionComponent>() : nullptr)
+		{
+			Interaction->ShowMessage(CompletedMessage);
+		}
 	}
 	// 発生履歴（LF-AUT-009 / LF-SAV-005）と自動保存（重要イベント, LF-SAV-015）
 	if (UFloorSaveSubsystem* Save = World->GetSubsystem<UFloorSaveSubsystem>())
 	{
 		Save->MarkEventCompleted(EventId);
+		if (!CompletedFlag.IsNone())
+		{
+			Save->SetFlag(CompletedFlag);
+		}
 		Save->RequestAutoSave(TEXT("Event"));
 	}
 }

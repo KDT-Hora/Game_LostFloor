@@ -199,7 +199,9 @@ enum class EFloorLinkState : uint8
 	/** 物理接続あり・電動扉が給電されず通れない（電力ロック） */
 	NoPower,
 	/** 物理接続あり・権限が足りず通れない */
-	AccessLocked
+	AccessLocked,
+	/** 区画間ゲート（相手は別区画, 05 Q-30）。通行できる */
+	ZoneGate
 };
 
 UENUM(BlueprintType)
@@ -250,7 +252,9 @@ enum class EFloorDataIssue : uint8
 	/** 存在しない電力ノード・扉、または扉の状態値が範囲外 */
 	SaveUnknownFacility,
 	/** 別区画のスナップショット、または区画が見つからない */
-	SaveZoneMismatch
+	SaveZoneMismatch,
+	/** 区画間ゲートが移動モジュールに付いている（固定モジュールにだけ付けられる, 05 Q-30） */
+	ZoneGateOnMovable
 };
 
 /** データ不備1件 */

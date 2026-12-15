@@ -30,6 +30,10 @@ public:
 	float FallLimitZ = -1000.f;
 
 	/** 足元の位置がこのチェックポイントの範囲内か */
+	/** この進行フラグが立つまで有効にならない（例: 分断イベントの完了後, 08 §8.1）。None なら常に */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Checkpoint")
+	FName RequiredFlag;
+
 	bool ContainsFoot(const FVector& FootLocation) const;
 
 	/** 復帰位置（床の上、向きはアクターの向き） */

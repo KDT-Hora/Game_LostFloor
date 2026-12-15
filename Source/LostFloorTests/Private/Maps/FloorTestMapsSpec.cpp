@@ -15,6 +15,9 @@
 #include "Gameplay/FloorTerminals.h"
 #include "Gameplay/FloorCheckpoint.h"
 #include "Facility/FloorDoor.h"
+#include "Structure/FloorStructureEvent.h"
+#include "Structure/FloorLayoutData.h"
+#include "Gameplay/FloorProgress.h"
 
 namespace
 {
@@ -205,5 +208,33 @@ void FFloorTestMapsSpec::Define()
 		};
 		TestTrue(TEXT("HUB.N meets STAIR.S"), ConnectorLocation(TEXT("TMAP_HUB"), TEXT("N")).Equals(ConnectorLocation(TEXT("TMAP_STAIR"), TEXT("S")), 1.f));
 		TestTrue(TEXT("STAIR.S2 meets UPPER.N"), ConnectorLocation(TEXT("TMAP_STAIR"), TEXT("S2")).Equals(ConnectorLocation(TEXT("TMAP_UPPER"), TEXT("N")), 1.f));
+	});
+
+	// P3-08: AREA01 縦切り（08 AREA01 詳細設計）。内容はテストワールド版 LostFloor.Area01 で確かめ、ここでは保存されたマップの中身だけ見る
+	It(TEXT("Area01"), [this]()
+	{
+		FLoadedMap Map(TEXT("/Game/Levels/AREA01/Lvl_A01_Maintenance"));
+		if (!TestNotNull(TEXT("world"), Map.World))
+		{
+			return;
+		}
+		TestEqual(TEXT("managers"), Map.Count<AFloorStructureManager>(), 6);
+		TestEqual(TEXT("modules"), Map.Count<AFloorModule>(), 23);
+		TestEqual(TEXT("events"), Map.Count<AFloorStructureEvent>(), 2);
+		TestEqual(TEXT("checkpoints"), Map.Count<AFloorCheckpoint>(), 5);
+		TestEqual(TEXT("player start"), Map.Count<APlayerStart>(), 1);
+		TestEqual(TEXT("area settings"), Map.Count<AFloorAreaSettings>(), 1);
+		// Layout はアセットとして保存されている（一時オブジェクトではない）
+		for (TActorIterator<AFloorStructureManager> It(Map.World); It; ++It)
+		{
+			for (const TObjectPtr<UFloorLayoutData>& Layout : It->AvailableLayouts)
+			{
+				TestTrue(TEXT("layout asset"), Layout && Layout->GetPathName().StartsWith(TEXT("/Game/Data/Layouts/AREA01/")));
+			}
+		}
+		for (TActorIterator<AFloorStructureEvent> It(Map.World); It; ++It)
+		{
+			TestTrue(TEXT("event layout asset"), It->Layout && It->Layout->GetPathName().StartsWith(TEXT("/Game/Data/Layouts/AREA01/")));
+		}
 	});
 }

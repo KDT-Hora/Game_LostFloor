@@ -4,6 +4,7 @@
 #include "Gameplay/FloorInteractable.h"
 #include "Gameplay/FloorTerminals.h"
 #include "Gameplay/FloorText.h"
+#include "Gameplay/FloorProgress.h"
 #include "Gameplay/FloorScannerComponent.h"
 #include "Gameplay/FloorMapComponent.h"
 #include "Gameplay/SFloorStructureMap.h"
@@ -483,6 +484,15 @@ FText UFloorInteractionComponent::GetPromptText() const
 
 FText UFloorInteractionComponent::GetObjectiveText() const
 {
+	// エリアの目的文の連鎖（P3-08）があればそれを出す
+	if (const AFloorAreaSettings* Area = AFloorAreaSettings::Find(GetWorld()))
+	{
+		const FText Objective = Area->GetCurrentObjective();
+		if (!Objective.IsEmpty())
+		{
+			return Objective;
+		}
+	}
 	for (TActorIterator<AFloorGoal> It(GetWorld()); It; ++It)
 	{
 		if (!It->ObjectiveText.IsEmpty())

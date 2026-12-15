@@ -3,6 +3,7 @@
 
 #include "Gameplay/FloorScreenFlowComponent.h"
 #include "Gameplay/FloorText.h"
+#include "Gameplay/FloorProgress.h"
 #include "Gameplay/FloorInteractionComponent.h"
 #include "Gameplay/FloorMapComponent.h"
 #include "Gameplay/FloorRespawnComponent.h"
@@ -232,6 +233,7 @@ bool UFloorScreenFlowComponent::IsFrontEndOpen() const
 	case EFloorScreen::Title:
 	case EFloorScreen::SlotSelect:
 	case EFloorScreen::Loading:
+	case EFloorScreen::Intro:
 		return true;
 	case EFloorScreen::Confirm:
 		return ConfirmKind == EConfirmKind::OverwriteSlot;
@@ -426,6 +428,11 @@ FText UFloorScreenFlowComponent::GetScreenText() const
 	if (Screen == EFloorScreen::None || Screen == EFloorScreen::Loading)
 	{
 		return FText::GetEmpty();
+	}
+	if (Screen == EFloorScreen::Intro)
+	{
+		const AFloorAreaSettings* Area = AFloorAreaSettings::Find(GetWorld());
+		return Area && Area->IntroLines.IsValidIndex(IntroIndex) ? Area->IntroLines[IntroIndex] : FText::GetEmpty();
 	}
 	FString Out = GetHeaderText().ToString() + TEXT("\n\n");
 	const FText Body = GetBodyText();
@@ -641,7 +648,20 @@ bool UFloorScreenFlowComponent::StartNewGame(int32 Slot)
 	Save->DeleteSlot(Slot);
 	Save->SetActiveSlot(Slot);
 	UE_LOG(LogFloorStructure, Log, TEXT("[Screen] New game: slot %d"), Slot);
-	BeginGameplay();
+	// 導入文（LF-FLW-002）。無ければすぐ始める
+	const AFloorAreaSettings* Area = AFloorAreaSettings::Find(GetWorld());
+	if (Area && Area->IntroLines.Num() > 0)
+	{
+		RemovePauseReason(FloorScreenFlow::ReasonTitle);
+		AddPauseReason(FloorScreenFlow::ReasonLoading);
+		IntroIndex = 0;
+		IntroRemaining = Area->IntroLineSeconds;
+		SetScreen(EFloorScreen::Intro);
+	}
+	else
+	{
+		BeginGameplay();
+	}
 	Save->RequestAutoSave(TEXT("NewGame")); // スロットに開始地点の記録を作る（コンティニューできるように）
 	return true;
 }
@@ -856,6 +876,14 @@ void UFloorScreenFlowComponent::HandleInput()
 	{
 		return;
 	}
+	if (Screen == EFloorScreen::Intro)
+	{
+		if (Pressed({ EKeys::Enter, EKeys::SpaceBar, EKeys::E, EKeys::Escape, EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Right }))
+		{
+			FinishIntro(); // スキップ可（08 §8.3）
+		}
+		return;
+	}
 	if (Pressed({ EKeys::Up, EKeys::W, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_LeftStick_Up }))
 	{
 		MoveSelection(-1);
@@ -882,6 +910,22 @@ void UFloorScreenFlowComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	HandleInput();
+	if (Screen == EFloorScreen::Intro)
+	{
+		IntroRemaining -= DeltaTime;
+		if (IntroRemaining <= 0.f)
+		{
+			const AFloorAreaSettings* Area = AFloorAreaSettings::Find(GetWorld());
+			if (Area && Area->IntroLines.IsValidIndex(++IntroIndex))
+			{
+				IntroRemaining = Area->IntroLineSeconds;
+			}
+			else
+			{
+				FinishIntro();
+			}
+		}
+	}
 	if (Screen == EFloorScreen::Loading)
 	{
 		LoadingRemaining -= DeltaTime; // 実時間（停止中もこのコンポーネントは進む）
@@ -907,4 +951,12 @@ bool UFloorScreenFlowComponent::IsGameplayInputBlocked(const AController* Contro
 	const UFloorMapComponent* Map = Controller->FindComponentByClass<UFloorMapComponent>();
 	const UFloorInteractionComponent* Interaction = Controller->FindComponentByClass<UFloorInteractionComponent>();
 	return (Flow && Flow->GetScreen() != EFloorScreen::None) || (Map && Map->IsMapOpen()) || (Interaction && Interaction->IsMenuOpen());
+}
+
+void UFloorScreenFlowComponent::FinishIntro()
+{
+	if (Screen == EFloorScreen::Intro)
+	{
+		BeginGameplay();
+	}
 }

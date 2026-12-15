@@ -123,7 +123,7 @@ FFloorConnectorStatus FFloorZoneSimResult::DescribeConnector(int32 Index) const
 	const int32 Partner = Physical.GetConnectedPartner(Index);
 	if (Partner == INDEX_NONE)
 	{
-		Status.State = EFloorLinkState::Disconnected;
+		Status.State = Self.bZoneGate ? EFloorLinkState::ZoneGate : EFloorLinkState::Disconnected;
 		return Status;
 	}
 	const FFloorConnectorDesc& Other = Connectors[Partner];

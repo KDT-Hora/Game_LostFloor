@@ -192,6 +192,11 @@ void UFloorRespawnComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	for (TActorIterator<AFloorCheckpoint> It(GetWorld()); It; ++It)
 	{
 		const FName Id = It->CheckpointId.IsNone() ? It->GetFName() : It->CheckpointId;
+		const UFloorSaveSubsystem* SaveForFlag = GetWorld()->GetSubsystem<UFloorSaveSubsystem>();
+		if (!It->RequiredFlag.IsNone() && !(SaveForFlag && SaveForFlag->HasFlag(It->RequiredFlag)))
+		{
+			continue; // 進行条件を満たすまで有効にしない（08 §8.1）
+		}
 		if (Id != CheckpointId && It->ContainsFoot(Foot) && ActivateCheckpoint(*It))
 		{
 			if (UFloorInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UFloorInteractionComponent>())
