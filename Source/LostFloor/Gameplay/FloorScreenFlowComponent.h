@@ -29,6 +29,8 @@ enum class EFloorScreen : uint8
 	Pause,
 	/** 操作ガイドの再確認（LF-FLW-013） */
 	Guides,
+	/** ニューゲームの導入文（黒背景, LF-FLW-002）。決定・戻るで飛ばせる */
+	Intro,
 };
 
 UENUM(BlueprintType)
@@ -223,6 +225,11 @@ protected:
 	int32 ConfirmReturnSelection = 0;
 	TArray<FFloorSlotSummary> Slots;
 	FText Notice;
+
+	int32 IntroIndex = 0;
+	float IntroRemaining = 0.f;
+	/** 導入文を飛ばす・終える */
+	void FinishIntro();
 
 	float LoadingRemaining = 0.f;
 	FName LoadingAreaId;

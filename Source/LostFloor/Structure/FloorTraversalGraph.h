@@ -20,6 +20,8 @@ struct LOSTFLOOR_API FFloorConnectorDesc
 	EFloorTraversalDirection Direction = EFloorTraversalDirection::Bidirectional;
 	/** この接続口を今通れるか（安全シャッター開 ∧ 扉が無い/開）。呼び出し側が算出する */
 	bool bPassable = true;
+	/** 区画間ゲート（05 Q-30）。相手は別区画なので区画内では未接続のまま、出入口として扱う */
+	bool bZoneGate = false;
 };
 
 /** 2つの接続口の物理接続 */

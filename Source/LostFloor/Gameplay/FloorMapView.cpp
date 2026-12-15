@@ -66,6 +66,7 @@ void FFloorMapPresenter::StyleOf(EFloorLinkState State, EFloorMapLineStyle& OutS
 	case EFloorLinkState::DoorClosed:   OutStyle = EFloorMapLineStyle::Dashed; OutIcon = EFloorMapIcon::Bar;   break;
 	case EFloorLinkState::NoPower:      OutStyle = EFloorMapLineStyle::Dotted; OutIcon = EFloorMapIcon::Power; break;
 	case EFloorLinkState::AccessLocked: OutStyle = EFloorMapLineStyle::Dashed; OutIcon = EFloorMapIcon::Lock;  break;
+	case EFloorLinkState::ZoneGate:     OutStyle = EFloorMapLineStyle::Solid;  OutIcon = EFloorMapIcon::None;  break; // 区画の出入口（Q-30）
 	default:                            OutStyle = EFloorMapLineStyle::PhysicalOnly; OutIcon = EFloorMapIcon::Cut; break;
 	}
 }

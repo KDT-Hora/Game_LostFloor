@@ -101,6 +101,10 @@ TArray<FFloorDataIssueEntry> AFloorStructureManager::CollectZoneIssues()
 				Out.Add(EFloorDataIssue::DuplicateConnectorId, Pair.Key, FString::Printf(TEXT("Connector=%s"), *Connector->ConnectorId.ToString()));
 			}
 			ConnectorIds.Add(Connector->ConnectorId);
+			if (Connector->bZoneGate && Pair.Value->bIsMovable)
+			{
+				Out.Add(EFloorDataIssue::ZoneGateOnMovable, Pair.Key, FString::Printf(TEXT("Connector=%s"), *Connector->ConnectorId.ToString())); // 05 Q-30
+			}
 		}
 
 		FIntVector Slot;

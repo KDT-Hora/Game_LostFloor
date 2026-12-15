@@ -98,6 +98,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event")
 	FText WarningText;
 
+	/** 発生（予兆の開始）で立てる進行フラグ（目的文の切り替え用）。None なら立てない */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event")
+	FName TriggeredFlag;
+
+	/** 完了で立てる進行フラグ（目的文・チェックポイントの条件, 08 §2.3 / §6.3） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event")
+	FName CompletedFlag;
+
+	/** 完了したときに出す文（String Table。例: MSG_A01_CommLost） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event")
+	FText CompletedMessage;
+
 	/** 延期・保留中に条件を確かめ直す間隔（秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event", meta = (ClampMin = "0.01"))
 	float ReevaluateInterval = 0.25f;

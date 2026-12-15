@@ -51,6 +51,7 @@ FFloorConnectorDesc UFloorConnectorComponent::MakeDesc(bool bPassable) const
 	Desc.OpeningSize = OpeningSize;
 	Desc.Direction = TraversalDirection;
 	Desc.bPassable = bPassable;
+	Desc.bZoneGate = bZoneGate;
 	return Desc;
 }
 

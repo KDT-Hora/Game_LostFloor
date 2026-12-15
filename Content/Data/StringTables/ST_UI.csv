@@ -182,3 +182,86 @@ GUIDE_ScanMap_Body,"F / Y：周囲をスキャン　M / Tab / View：構造マ�
 GUIDE_Interact_Title,"端末の操作",LF-FLW-013
 GUIDE_Interact_Body,"E / X：端末を使う　↑↓：項目を選ぶ　Q / Esc：閉じる",LF-FLW-013
 PURPOSE_Stair,"階段室（上下の階をつなぐ）",K-10 / LF-PLY-006
+LINK_ZoneGate,"区画の出入口",05 Q-30
+UI_HintFormat,"ヒント: {0}",LF-PUZ-011
+PURPOSE_A01_Shaft,"進入シャフト",08 §2
+PURPOSE_A01_Access,"搬入通路",08 §2
+PURPOSE_A01_Hall,"保守前室",08 §2
+PURPOSE_A01_Junction,"分岐室",08 §3
+PURPOSE_A01_Duct,"換気ダクト室",08 §3
+PURPOSE_A01_Catwalk,"点検通路",08 §3
+PURPOSE_A01_Sump,"排水室",08 §3
+PURPOSE_A01_Relay,"中継室",08 §3
+PURPOSE_A01_P03Start,"構造制御室",08 §5
+PURPOSE_A01_Gen,"発電機室",08 §5
+PURPOSE_A01_Conduit,"配線通路",08 §5
+PURPOSE_A01_Brkr,"配電室",08 §5
+PURPOSE_A01_Lock,"隔壁室",08 §5
+PURPOSE_A01_P04Entry,"移送待合",08 §6
+PURPOSE_A01_Wait,"待避室",08 §6
+PURPOSE_A01_Shuttle,"移送区画",08 §6
+PURPOSE_A01_Console,"起動盤室",08 §6
+PURPOSE_A01_Exit,"出口リフト前室",08 §6
+PURPOSE_MS_Lobby,"中央シャフト連絡室",08 §7
+MODULE_A01_ENTRY_SHAFT,"進入シャフト",
+MODULE_A01_ENTRY_ACCESS,"搬入通路",
+MODULE_A01_ENTRY_HALL,"保守前室",
+MODULE_A01_P01_JUNCTION,"分岐室",
+MODULE_A01_P01_DUCT,"換気ダクト室",
+MODULE_A01_P01_CATWALK,"点検通路",
+MODULE_A01_P01_SUMP,"排水室",
+MODULE_A01_P01_RELAY,"中継室",
+MODULE_A01_P02_A_START,"A 開始区画",
+MODULE_A01_P02_B_CORRIDOR,"B 通路",
+MODULE_A01_P02_C_POWER,"C 電源区画",
+MODULE_A01_P02_D_CONTROL,"D 制御室",
+MODULE_A01_P03_START,"構造制御室",
+MODULE_A01_P03_GEN,"発電機室",
+MODULE_A01_P03_CONDUIT,"配線通路",
+MODULE_A01_P03_BRKR,"配電室",
+MODULE_A01_P03_LOCK,"隔壁室",
+MODULE_A01_P04_ENTRY,"移送待合",
+MODULE_A01_P04_WAIT,"待避室",
+MODULE_A01_P04_SHUTTLE,"移送区画",
+MODULE_A01_P04_CONSOLE,"起動盤室",
+MODULE_A01_P04_EXIT,"出口リフト前室",
+MODULE_MS_GATE_LOBBY,"中央シャフト連絡室",
+TERM_A01_P02_STRUCT,"構造制御端末",
+TERM_A01_P02_POWER,"電源端末",
+TERM_A01_P03_STRUCT,"構造制御端末",
+TERM_A01_P03_POWER,"発電機の遠隔起動盤",08 §5.1
+TERM_MS_MAINT,"整備端末（保存）",LF-SAV-015
+DEV_A01_P04_LIFT,"出口リフト起動盤",08 §6.1
+REC_Terminal,"記録端末",LF-CNT-012
+LAYOUT_A01_ENTRY_E0,"搬入通路: 接続",08 §2.2
+LAYOUT_A01_ENTRY_E1,"搬入通路: 分断",08 §2.2
+LAYOUT_A01_P03_P0,"P0 保守経路（配電室へ）",08 §5.3
+LAYOUT_A01_P03_P1,"P1 給電経路（隔壁室へ）",08 §5.3
+LAYOUT_A01_P04_E0,"移送区画: 待機",08 §6.2
+LAYOUT_A01_P04_E1,"移送区画: 出口連絡",08 §6.2
+EVT_A01_EntrySever,"搬入通路が移動します",08 §2.3
+EVT_A01_P04_ExitLink,"移送区画が北へ移動します。起動盤室は切り離されます",08 §6.3
+MSG_A01_CommLost,"外部との通信が途絶。進入経路は失われた。",08 §8.3
+MSG_A01_TutorialDone,"チュートリアル完了",LF-PUZ-018
+MSG_A01_Cleared,"AREA01 MAINTENANCE 完了。縦切り版はここまで",08 §7
+OBJ_A01_Entry,"目的: 保守用の進入口から施設へ入る",08 §8.3
+OBJ_A01_Signal,"目的: 異常信号の手掛かりを探し、施設の奥へ進む",LF-STO-004
+OBJ_A01_P01,"目的: 構造解析装置で周囲を調べ、先へ続く経路を探す",08 §3.3
+OBJ_A01_P02,"目的: 制御室 D へ到達する",08 §4
+OBJ_A01_P03,"目的: 隔壁室の電動扉に電力を届ける",08 §5.7
+OBJ_A01_P04,"目的: 出口リフトを起動する",08 §6.7
+OBJ_A01_P04_Evacuate,"目的: 待避する",08 §6.7
+OBJ_A01_P04_Exit,"目的: 出口リフトへ向かう",08 §6.7
+OBJ_A01_Cleared,"AREA01 MAINTENANCE 完了",08 §7
+REC_LOG_A01_01,"保守通知 第114号: 本日 03:00 より区画 M-7 の配置換えを行う。移送中は各区画の安全扉が閉鎖される。作業員は端末の予告表示に従うこと。",08 §8.2 施設運用記録
+REC_LOG_A01_02,"配電は区画の接続口を経由する。移送区画を配線通路として使う場合は、接続先を確認してから給電すること。非常時は再編成プロトコルが優先される。",08 §8.2 設計記録
+INTRO_A01_1,"構造調査員。THE STACK から発信される異常信号の調査のため、保守用の進入口から入る。",08 §8.3
+INTRO_A01_2,"施設はまだ稼働している。",08 §8.3
+HINT_A01_P01_1,"F で構造解析。接続口の状態がマップに記録される",08 §3.4
+HINT_A01_P01_2,"接続先がない接続口は開かない。M でマップを開き、つながっている接続口を探す",08 §3.4
+HINT_A01_P02_1,"スキャンで接続口が強調される",08 §4
+HINT_A01_P02_2,"C の西と東の接続口がどこを向いているか、マップで確かめる",08 §4
+HINT_A01_P03_1,"電力は接続口を通って届く。発電機は動いているか、スキャンで確かめる",08 §5.6
+HINT_A01_P03_2,"発電機の遠隔起動盤は配電室にある。配電室へ行ける配置はどれか",08 §5.6
+HINT_A01_P04_1,"マップで変更後の配置を確かめ、切り離されない部屋へ移動する",08 §6.6
+HINT_A01_P04_2,"待避室の床の標示を探す",08 §6.6

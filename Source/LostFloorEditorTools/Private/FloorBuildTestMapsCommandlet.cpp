@@ -6,6 +6,7 @@
 // 配置は全て決定書の座標規約（+X=東, +Y=北, 1スロット400cm, 段450cm）。A01P01 は 03_初期パズル詳細設計と同じ。
 
 #include "FloorBuildTestMapsCommandlet.h"
+#include "FloorArea01Builder.h"
 #include "Structure/FloorStructureManager.h"
 #include "Structure/FloorModule.h"
 #include "Structure/FloorConnectorComponent.h"
@@ -70,10 +71,10 @@ namespace
 	class FMapBuilder
 	{
 	public:
-		FMapBuilder(const FString& InMapName)
+		FMapBuilder(const FString& InMapName, const TCHAR* Folder = TEXT("/Game/Levels/Test"))
 			: MapName(InMapName)
 		{
-			Package = CreateFreshPackage(FString::Printf(TEXT("/Game/Levels/Test/%s"), *MapName), FPackageName::GetMapPackageExtension());
+			Package = CreateFreshPackage(FString::Printf(TEXT("%s/%s"), Folder, *MapName), FPackageName::GetMapPackageExtension());
 			World = UWorld::CreateWorld(EWorldType::Editor, false, FName(*MapName), Package, true);
 			World->SetFlags(RF_Public | RF_Standalone);
 			AddEnvironment();
@@ -505,6 +506,17 @@ namespace
 	}
 }
 
+namespace
+{
+	// ------------------------------------------------------------ Lvl_A01_Maintenance（AREA01 縦切り, P3-08 / 08 AREA01 詳細設計）
+	bool BuildArea01()
+	{
+		FMapBuilder Map(TEXT("Lvl_A01_Maintenance"), TEXT("/Game/Levels/AREA01"));
+		FloorArea01::Build(Map.World, true);
+		return Map.Save();
+	}
+}
+
 int32 UFloorBuildTestMapsCommandlet::Main(const FString& Params)
 {
 	bool bOk = true;
@@ -513,6 +525,7 @@ int32 UFloorBuildTestMapsCommandlet::Main(const FString& Params)
 	bOk &= BuildSweep();
 	bOk &= BuildPower();
 	bOk &= BuildMapUI();
+	bOk &= BuildArea01();
 	UE_LOG(LogFloorBuildMaps, Display, TEXT("FloorBuildTestMaps: %s"), bOk ? TEXT("done") : TEXT("FAILED"));
 	return bOk ? 0 : 1;
 }

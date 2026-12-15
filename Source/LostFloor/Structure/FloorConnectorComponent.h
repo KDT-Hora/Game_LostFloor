@@ -54,6 +54,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Connector")
 	EFloorTraversalDirection TraversalDirection = EFloorTraversalDirection::Bidirectional;
 
+	/**
+	 * 区画間ゲート（08 §9.1 / 05 Q-30）。固定モジュールにだけ付ける。相手は別区画のモジュールで、構造変更・電力・スナップショットの対象外。
+	 * 安全シャッターは常に開。スキャン・マップでは「区画の出入口」と表示し、未接続として扱わない
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Connector")
+	bool bZoneGate = false;
+
 	/** シャッター開閉時間 秒（仮値 0.5, 決定書 §8） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Connector|Shutter", meta = (ClampMin = "0.01"))
 	float ShutterDuration = 0.5f;

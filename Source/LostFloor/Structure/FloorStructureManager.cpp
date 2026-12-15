@@ -215,7 +215,8 @@ void AFloorStructureManager::RecomputeGraphs(bool bImmediate)
 		{
 			for (UFloorConnectorComponent* Connector : Pair.Value->GetConnectors())
 			{
-				Connector->SetShutterOpen(CurrentState.IsConnectorConnected(Pair.Key, Connector->ConnectorId), bImmediate);
+				// 区画間ゲートは常に開（05 Q-30）
+				Connector->SetShutterOpen(Connector->bZoneGate || CurrentState.IsConnectorConnected(Pair.Key, Connector->ConnectorId), bImmediate);
 			}
 		}
 	}
@@ -500,7 +501,7 @@ FFloorValidationResult AFloorStructureManager::RequestApplyLayout(const UFloorLa
 	{
 		for (UFloorConnectorComponent* Connector : Pair.Value->GetConnectors())
 		{
-			if (ActiveAffectedConnectors.Contains(FFloorConnectorKey(Pair.Key, Connector->ConnectorId)))
+			if (!Connector->bZoneGate && ActiveAffectedConnectors.Contains(FFloorConnectorKey(Pair.Key, Connector->ConnectorId)))
 			{
 				Connector->SetShutterOpen(false);
 			}
