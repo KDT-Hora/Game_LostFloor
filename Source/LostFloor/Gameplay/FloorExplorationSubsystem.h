@@ -50,6 +50,9 @@ public:
 
 	const TMap<FName, FFloorModuleDiscovery>& GetAll() const { return Discoveries; }
 
+	/** セーブから戻す（P3-03）。通知は出さない */
+	void RestoreAll(const TMap<FName, FFloorModuleDiscovery>& InDiscoveries) { Discoveries = InDiscoveries; }
+
 	UPROPERTY(BlueprintAssignable, Category = "Exploration")
 	FOnFloorDiscoveryChanged OnDiscoveryChanged;
 
