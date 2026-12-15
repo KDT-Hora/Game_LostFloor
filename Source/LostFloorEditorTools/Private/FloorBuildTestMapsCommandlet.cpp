@@ -465,6 +465,21 @@ namespace
 		Map.Connector(MUpper, TEXT("E"), East)->TraversalDirection = EFloorTraversalDirection::OutgoingOnly;
 		Map.Connector(MStore, TEXT("W"), West);
 
+		// 階段室（K-10 / LF-PLY-006）: HUB の北。1F の北半分に階段（西端の踊り場から東へ上る）、2F の南半分が床。2F の東側から UPPER の北へ出る
+		AFloorModule* MStair = Map.Module(Zone, TEXT("TMAP_STAIR"), FIntVector(0, 1, 0), false);
+		MStair->FootprintCells = { FIntVector(0, 0, 0), FIntVector(1, 0, 0), FIntVector(0, 0, 1), FIntVector(1, 0, 1) };
+		MStair->Purpose = FloorText::Get(TEXT("PURPOSE_Stair"));
+		FFloorStairDesc& Stair = MStair->Stairs.AddDefaulted_GetRef();
+		Stair.Start = FVector(-50.f, 85.f, 0.f);    // 西側に 1F の踊り場（120cm）を残す
+		Stair.DirectionYawSteps = 0;                 // 東へ上る
+		Stair.Length = 620.f;                        // 東の壁の内側まで（15 段, 踏面 41cm, 蹴上げ 30cm）
+		Stair.Width = 170.f;                         // 北の壁の内側まで
+		Map.Connector(MHub, TEXT("N"), North);
+		Map.Connector(MStair, TEXT("S"), South);
+		Map.Connector(MStair, TEXT("S2"), FVector(400.f, -200.f, 450.f))->SetRelativeRotation(South.Rotation());
+		Map.Connector(MUpper, TEXT("N"), North);
+		MStair->RebuildBlockout();
+
 		// 電力ロック: LIFT の電源（初期 OFF）→ LIFT.E ⇄ ANNEX.W → ANNEX の電動扉（LF-UI-005 の電力ロック表示）
 		Map.Power(MLift, TEXT("PS_LIFT"), EFloorPowerNodeType::Source, false, { TEXT("PC_LIFT_E") });
 		Map.Power(MLift, TEXT("PC_LIFT_E"), EFloorPowerNodeType::Connector, false, {}, TEXT("E"));

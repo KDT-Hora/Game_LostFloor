@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "LostFloorCharacter.h"
+#include "Gameplay/FloorScreenFlowComponent.h"
 #include "Engine/LocalPlayer.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -130,4 +131,9 @@ void ALostFloorCharacter::DoJumpEnd()
 {
 	// signal the character to stop jumping
 	StopJumping();
+}
+
+bool ALostFloorCharacter::CanJumpInternal_Implementation() const
+{
+	return !UFloorScreenFlowComponent::IsGameplayInputBlocked(GetController()) && Super::CanJumpInternal_Implementation();
 }

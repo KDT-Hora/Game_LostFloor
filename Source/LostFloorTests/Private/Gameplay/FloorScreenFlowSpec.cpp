@@ -332,6 +332,21 @@ void FFloorScreenFlowSpec::Define()
 		TestTrue(TEXT("no guide in new world"), Flow->GetActiveGuide().IsNone());
 	});
 
+	// K-09: マップ・ポーズ・タイトルの表示中はジャンプ・スキャン等のゲーム操作を止める
+	It(TEXT("GameplayInputBlockedWhileUiOpen"), [this]()
+	{
+		TestFalse(TEXT("free in game"), UFloorScreenFlowComponent::IsGameplayInputBlocked(PC));
+		Map->OpenMap();
+		TestTrue(TEXT("blocked while map open"), UFloorScreenFlowComponent::IsGameplayInputBlocked(PC));
+		Map->CloseMap();
+		TestFalse(TEXT("free after map"), UFloorScreenFlowComponent::IsGameplayInputBlocked(PC));
+		Flow->OpenPauseMenu();
+		TestTrue(TEXT("blocked while paused"), UFloorScreenFlowComponent::IsGameplayInputBlocked(PC));
+		Flow->Resume();
+		Flow->ShowTitle();
+		TestTrue(TEXT("blocked on title"), UFloorScreenFlowComponent::IsGameplayInputBlocked(PC));
+	});
+
 	// LF-FLW-004: タイトルへ戻るは確認してから
 	It(TEXT("ReturnToTitleNeedsConfirm"), [this]()
 	{

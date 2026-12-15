@@ -181,3 +181,4 @@ GUIDE_ScanMap_Title,"スキャンと構造マップ",LF-FLW-013
 GUIDE_ScanMap_Body,"F / Y：周囲をスキャン　M / Tab / View：構造マップ（つながり・電力・扉を確かめる）",LF-FLW-013
 GUIDE_Interact_Title,"端末の操作",LF-FLW-013
 GUIDE_Interact_Body,"E / X：端末を使う　↑↓：項目を選ぶ　Q / Esc：閉じる",LF-FLW-013
+PURPOSE_Stair,"階段室（上下の階をつなぐ）",K-10 / LF-PLY-006

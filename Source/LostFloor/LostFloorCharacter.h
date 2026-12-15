@@ -59,6 +59,9 @@ protected:
 	/** Initialize input action bindings */
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
+	/** マップ・端末メニュー・ポーズ等の表示中はジャンプしない（K-09） */
+	virtual bool CanJumpInternal_Implementation() const override;
+
 protected:
 
 	/** Called for movement input */

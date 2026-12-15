@@ -152,6 +152,7 @@ void FFloorPlacementValidatorSpec::Define()
 			const FFloorPlacementCheck Check = FFloorPlacementValidator::Validate(
 				{ Fixed(W, FIntVector(1, 0, 0)), Movable(M1, FIntVector(1, 1, 0)) }, { To(M1, FIntVector(1, 0, 0)) });
 			TestTrue(TEXT("FinalPlacementOverlap"), Has(Check, EFloorRejectReason::FinalPlacementOverlap));
+			TestFalse(TEXT("not an anchor conflict (K-05)"), Has(Check, EFloorRejectReason::AnchorConflict));
 		});
 
 		It(TEXT("UsesRotatedFootprint"), [this]()
@@ -244,6 +245,8 @@ void FFloorPlacementValidatorSpec::Define()
 			const FFloorPlacementCheck Check = FFloorPlacementValidator::Validate(Modules,
 				{ To(M1, FIntVector(5, 5, 0)), To(M2, FIntVector(0, 0, 0)), To(M3, FIntVector(3, 0, 0)) });
 			TestTrue(TEXT("FinalPlacementOverlap"), Has(Check, EFloorRejectReason::FinalPlacementOverlap));
+			// K-05: 原因が固定であることも返す（端末で「固定中のモジュールと競合」と出す）
+			TestTrue(TEXT("AnchorConflict"), Has(Check, EFloorRejectReason::AnchorConflict));
 		});
 
 		It(TEXT("RejectsPathThroughAnchoredModule"), [this, Modules]() mutable
@@ -252,6 +255,17 @@ void FFloorPlacementValidatorSpec::Define()
 			const FFloorPlacementCheck Check = FFloorPlacementValidator::Validate(Modules,
 				{ To(M1, FIntVector(0, 0, 0)), To(M2, FIntVector(0, 1, 0)), To(M3, FIntVector(-1, 0, 0)) });
 			TestTrue(TEXT("SweptVolumeCollision"), Has(Check, EFloorRejectReason::SweptVolumeCollision));
+			TestFalse(TEXT("not caused by the anchor (M1 stays in the layout too)"), Has(Check, EFloorRejectReason::AnchorConflict));
+		});
+
+		// K-05: 固定のせいで残ったモジュールを掃引が通る
+		It(TEXT("PathThroughHeldModuleIsAnchorConflict"), [this, Modules]() mutable
+		{
+			Modules[0].bAnchored = true;
+			const FFloorPlacementCheck Check = FFloorPlacementValidator::Validate(Modules,
+				{ To(M1, FIntVector(0, -1, 0)), To(M2, FIntVector(0, 1, 0)), To(M3, FIntVector(-1, 0, 0)) });
+			TestTrue(TEXT("SweptVolumeCollision"), Has(Check, EFloorRejectReason::SweptVolumeCollision));
+			TestTrue(TEXT("AnchorConflict"), Has(Check, EFloorRejectReason::AnchorConflict));
 		});
 
 		// LF-ANC-004 / LF-TST-007

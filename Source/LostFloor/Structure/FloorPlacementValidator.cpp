@@ -98,6 +98,9 @@ FFloorPlacementCheck FFloorPlacementValidator::Validate(TArrayView<const FFloorM
 	// 全モジュールの移動計画（固定上書き後）
 	TArray<FFloorResolvedMove> Resolved;
 	Resolved.SetNum(Modules.Num());
+	// 固定のせいで Layout の目標へ動かないモジュール（K-05: 重なり・掃引の原因が固定なら AnchorConflict も返す）
+	TArray<bool> HeldByAnchor;
+	HeldByAnchor.Init(false, Modules.Num());
 	for (int32 I = 0; I < Modules.Num(); ++I)
 	{
 		const FFloorModulePlacementDesc& Module = Modules[I];
@@ -110,6 +113,10 @@ FFloorPlacementCheck FFloorPlacementValidator::Validate(TArrayView<const FFloorM
 		if (Module.bIsMovable && !Placement)
 		{
 			Out.Reject(EFloorRejectReason::InvalidData, Module.ModuleId); // 移動モジュールの記載漏れ（決定書 §5）
+		}
+		if (Placement && Module.bAnchored)
+		{
+			HeldByAnchor[I] = (*Placement)->TargetSlot != Module.CurrentSlot || (*Placement)->TargetYawSteps != Module.CurrentYawSteps;
 		}
 		if (Placement && !Module.bAnchored)
 		{
@@ -155,6 +162,11 @@ FFloorPlacementCheck FFloorPlacementValidator::Validate(TArrayView<const FFloorM
 			{
 				Out.Reject(EFloorRejectReason::FinalPlacementOverlap, *Other);
 				Out.Reject(EFloorRejectReason::FinalPlacementOverlap, Modules[I].ModuleId);
+				if (HeldByAnchor[I] || HeldByAnchor[ModuleIndex[*Other]])
+				{
+					Out.Reject(EFloorRejectReason::AnchorConflict, *Other);
+					Out.Reject(EFloorRejectReason::AnchorConflict, Modules[I].ModuleId);
+				}
 			}
 			else
 			{
@@ -214,6 +226,11 @@ FFloorPlacementCheck FFloorPlacementValidator::Validate(TArrayView<const FFloorM
 			{
 				Out.Reject(EFloorRejectReason::SweptVolumeCollision, Move.ModuleId);
 				Out.Reject(EFloorRejectReason::SweptVolumeCollision, Other.ModuleId);
+				if (HeldByAnchor[J])
+				{
+					Out.Reject(EFloorRejectReason::AnchorConflict, Move.ModuleId);
+					Out.Reject(EFloorRejectReason::AnchorConflict, Other.ModuleId);
+				}
 			}
 		}
 	}

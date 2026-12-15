@@ -12,7 +12,8 @@ public class LostFloorTests : ModuleRules
 			"Core",
 			"CoreUObject",
 			"Engine",
-			"LostFloor"
+			"LostFloor",
+			"AIModule" // 階段の歩行テストで AIController に動かしてもらう（P3-09）
 		});
 	}
 }
