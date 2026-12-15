@@ -63,6 +63,28 @@ struct LOSTFLOOR_API FFloorSlotSummary
 	float PlaySeconds = 0.f;
 };
 
+/** ロード時の検証と復旧の結果（P3-04, LF-SAV-008 / LF-TST-015） */
+USTRUCT(BlueprintType)
+struct LOSTFLOOR_API FFloorLoadReport
+{
+	GENERATED_BODY()
+
+	/** 不整合があり、一部の区画を開始状態へ戻した */
+	UPROPERTY(BlueprintReadOnly, Category = "Save")
+	bool bRecovered = false;
+
+	/** 開始状態へ戻した区画 */
+	UPROPERTY(BlueprintReadOnly, Category = "Save")
+	TArray<FName> ResetZones;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Save")
+	TArray<FFloorDataIssueEntry> Issues;
+
+	/** 復旧したとき元ファイルを残した先のスロット名（LoadAndApplySlot のみ） */
+	UPROPERTY(BlueprintReadOnly, Category = "Save")
+	FString BackupSlotName;
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnFloorSaved, int32, Slot, bool, bAuto);
 
 UCLASS()
@@ -162,9 +184,16 @@ public:
 
 	/**
 	 * セーブデータをこのワールドへ反映する: 進行情報・探索状態・各区画のスナップショット・チェックポイントと自キャラの位置。
-	 * 構造変更中の区画は終わってから戻す。失敗した区画があれば false（詳細な検証と復旧は P3-04）。
+	 * 区画ごとに ValidateSnapshot で検証し、不整合のある区画は開始状態へ戻す（LF-SAV-008 / LF-TST-015）。セーブにない区画も開始状態。
+	 * 構造変更中の区画は終わってから戻す。不整合が無ければ true
 	 */
-	bool ApplySaveGame(const ULostFloorSaveGame* Save);
+	bool ApplySaveGame(const ULostFloorSaveGame* Save, FFloorLoadReport* OutReport = nullptr);
+
+	/**
+	 * スロットを読んで反映し、そのスロットを書き込み先にする。読めない・未知の版なら何もしない（元ファイルを上書きしない, LF-SAV-010）。
+	 * 不整合を復旧したときは、元ファイルを "<スロット名>_Backup" に残してから続ける。
+	 */
+	EFloorLoadResult LoadAndApplySlot(int32 Slot, FFloorLoadReport* OutReport = nullptr);
 
 	// ---- ファイル形式（LF-SAV-010）
 	// [識別子 "LFSV" uint32][データバージョン int32][本体の長さ int32][本体の CRC32 uint32][本体 = USaveGame の直列化]

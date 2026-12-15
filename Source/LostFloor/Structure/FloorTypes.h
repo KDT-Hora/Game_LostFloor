@@ -234,7 +234,23 @@ enum class EFloorDataIssue : uint8
 	/** 電力コネクタの BoundConnectorId が所有モジュールに無い */
 	PowerConnectorMissing,
 	/** 全電源・スイッチをONにしても、どの Layout でも給電されない Consumer（Power Graph 断線） */
-	PowerConsumerNeverPowered
+	PowerConsumerNeverPowered,
+
+	// ---- セーブの区画スナップショットの不整合（P3-04, LF-SAV-004 / 008, LF-TST-015）
+	/** 区画に存在しないモジュールID */
+	SaveUnknownModule,
+	/** 区画のモジュールがスナップショットに無い */
+	SaveMissingModule,
+	/** 区画で使えない（古い・削除された）Layout ID */
+	SaveUnknownLayout,
+	/** 固定中モジュールが存在しない・固定ポイントが無い・固定数の上限超過 */
+	SaveInvalidAnchor,
+	/** 固定モジュールが動いている・許可外の位置/向き・セルの重なり */
+	SaveInvalidPlacement,
+	/** 存在しない電力ノード・扉、または扉の状態値が範囲外 */
+	SaveUnknownFacility,
+	/** 別区画のスナップショット、または区画が見つからない */
+	SaveZoneMismatch
 };
 
 /** データ不備1件 */

@@ -5,6 +5,8 @@
 #include "Structure/FloorStructureManager.h"
 #include "Gameplay/FloorRespawnComponent.h"
 #include "Gameplay/FloorExplorationSubsystem.h"
+#include "Gameplay/FloorInteractionComponent.h"
+#include "Gameplay/FloorText.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -295,12 +297,69 @@ EFloorLoadResult UFloorSaveSubsystem::DecodeSave(const TArray<uint8>& Bytes, ULo
 	return EFloorLoadResult::Loaded;
 }
 
-bool UFloorSaveSubsystem::ApplySaveGame(const ULostFloorSaveGame* Save)
+bool UFloorSaveSubsystem::ApplySaveGame(const ULostFloorSaveGame* Save, FFloorLoadReport* OutReport)
 {
 	UWorld* World = GetWorld();
+	FFloorLoadReport LocalReport;
+	FFloorLoadReport& Report = OutReport ? *OutReport : LocalReport;
+	Report = FFloorLoadReport();
 	if (!Save || !World)
 	{
 		return false;
+	}
+
+	// 区画ごとの検証（LF-SAV-008）。不整合のある区画とセーブに無い区画は開始状態にする
+	TArray<FFloorZoneSnapshot> Zones;
+	TSet<FName> Seen;
+	for (const FFloorZoneSnapshot& Zone : Save->Zones)
+	{
+		AFloorStructureManager* Manager = nullptr;
+		for (TActorIterator<AFloorStructureManager> It(World); It; ++It)
+		{
+			if (It->ZoneId == Zone.ZoneId)
+			{
+				Manager = *It;
+				break;
+			}
+		}
+		if (!Manager || Seen.Contains(Zone.ZoneId))
+		{
+			FFloorDataIssueEntry& Entry = Report.Issues.AddDefaulted_GetRef();
+			Entry.Code = EFloorDataIssue::SaveZoneMismatch;
+			Entry.Subject = Zone.ZoneId;
+			Entry.Message = Manager ? TEXT("同じ区画のスナップショットが重複") : TEXT("このレベルに無い区画");
+			continue;
+		}
+		Seen.Add(Zone.ZoneId);
+		const TArray<FFloorDataIssueEntry> Issues = Manager->ValidateSnapshot(Zone);
+		if (Issues.Num() > 0)
+		{
+			Report.Issues.Append(Issues);
+			Report.ResetZones.Add(Zone.ZoneId);
+			Zones.Add(Manager->GetInitialSnapshot());
+		}
+		else
+		{
+			Zones.Add(Zone);
+		}
+	}
+	for (TActorIterator<AFloorStructureManager> It(World); It; ++It)
+	{
+		if (!Seen.Contains(It->ZoneId))
+		{
+			Zones.Add(It->GetInitialSnapshot());
+		}
+	}
+	Report.bRecovered = Report.Issues.Num() > 0;
+	for (const FFloorDataIssueEntry& Issue : Report.Issues)
+	{
+		UE_LOG(LogFloorStructure, Warning, TEXT("[Save] Load issue %s Subject=%s %s"),
+			*StaticEnum<EFloorDataIssue>()->GetNameStringByValue((int64)Issue.Code), *Issue.Subject.ToString(), *Issue.Message);
+	}
+	if (Report.bRecovered)
+	{
+		UE_LOG(LogFloorStructure, Warning, TEXT("[Save] Recovered: reset zones [%s] to their start state"),
+			*FString::JoinBy(Report.ResetZones, TEXT(","), [](const FName& N) { return N.ToString(); }));
 	}
 	Progress = Save->Progress;
 	PlaySeconds = Save->PlaySeconds;
@@ -314,25 +373,56 @@ bool UFloorSaveSubsystem::ApplySaveGame(const ULostFloorSaveGame* Save)
 
 	if (UFloorRespawnComponent* Respawn = FindRespawn(World))
 	{
-		return Respawn->LoadCheckpoint(Save->CheckpointId, Save->CheckpointTransform, Save->Zones);
+		Respawn->LoadCheckpoint(Save->CheckpointId, Save->CheckpointTransform, Zones);
+		if (Report.bRecovered)
+		{
+			if (UFloorInteractionComponent* Interaction = World->GetFirstPlayerController()->FindComponentByClass<UFloorInteractionComponent>())
+			{
+				Interaction->ShowMessage(FloorText::Get(TEXT("MSG_LoadRecovered")));
+			}
+		}
+		return !Report.bRecovered;
 	}
 
 	// 自キャラの復帰部品がない（テストなど）: 区画だけ戻す
-	bool bAll = true;
-	for (const FFloorZoneSnapshot& Zone : Save->Zones)
+	for (const FFloorZoneSnapshot& Zone : Zones)
 	{
-		bool bFound = false;
 		for (TActorIterator<AFloorStructureManager> It(World); It; ++It)
 		{
 			if (It->ZoneId == Zone.ZoneId)
 			{
-				bFound = It->RestoreSnapshot(Zone);
+				It->RestoreSnapshot(Zone);
 				break;
 			}
 		}
-		bAll &= bFound;
 	}
-	return bAll;
+	return !Report.bRecovered;
+}
+
+EFloorLoadResult UFloorSaveSubsystem::LoadAndApplySlot(int32 Slot, FFloorLoadReport* OutReport)
+{
+	ULostFloorSaveGame* Save = nullptr;
+	const EFloorLoadResult Result = LoadSlot(Slot, Save);
+	if (Result != EFloorLoadResult::Loaded)
+	{
+		return Result; // 書き込み先にしない（元ファイルを上書きしない, LF-SAV-010）
+	}
+	FFloorLoadReport LocalReport;
+	FFloorLoadReport& Report = OutReport ? *OutReport : LocalReport;
+	ApplySaveGame(Save, &Report);
+	if (Report.bRecovered)
+	{
+		// 次の自動保存で上書きされる前に元ファイルを残す
+		ISaveGameSystem* System = IPlatformFeaturesModule::Get().GetSaveGameSystem();
+		TArray<uint8> Original;
+		const FString Backup = GetSlotName(Slot) + TEXT("_Backup");
+		if (System && System->LoadGame(false, *GetSlotName(Slot), 0, Original) && System->SaveGame(false, *Backup, 0, Original))
+		{
+			Report.BackupSlotName = Backup;
+		}
+	}
+	SetActiveSlot(Slot);
+	return Result;
 }
 
 void UFloorSaveSubsystem::Tick(float DeltaTime)

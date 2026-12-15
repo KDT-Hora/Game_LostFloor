@@ -205,6 +205,16 @@ public:
 	/** ValidateZone の本体。ログを出さずに不備の一覧を返す（自動テスト用） */
 	TArray<FFloorDataIssueEntry> CollectZoneIssues();
 
+	/**
+	 * セーブから読んだスナップショットがこの区画に適用できるか検証する（P3-04, LF-SAV-004 / 008, LF-TST-015）。
+	 * 存在しないモジュール・電力ノード・扉、欠けたモジュール、古い Layout ID、固定の矛盾（存在しない・固定ポイントなし・上限超過）、
+	 * 固定モジュールの移動・許可外の位置/向き・セルの重なりを調べる。空なら適用してよい。
+	 */
+	TArray<FFloorDataIssueEntry> ValidateSnapshot(const FFloorZoneSnapshot& Snapshot) const;
+
+	/** この区画の Layout として知っている ID か（使える Layout・開始時の Layout。None は開始時の配置として可） */
+	bool IsKnownLayoutId(FName LayoutId) const;
+
 	/** プレイヤーのいるモジュール（現在配置のセルで判定）。モジュール外なら None */
 	UFUNCTION(BlueprintPure, Category = "Structure")
 	FName GetPlayerModule() const;

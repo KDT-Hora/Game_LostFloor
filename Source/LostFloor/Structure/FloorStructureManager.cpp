@@ -992,3 +992,123 @@ void AFloorStructureManager::FillPuzzleModel(FFloorPuzzleModel& Out) const
 		}
 	}
 }
+
+bool AFloorStructureManager::IsKnownLayoutId(FName LayoutId) const
+{
+	if (LayoutId.IsNone() || LayoutId == InitialSnapshot.LayoutId)
+	{
+		return true;
+	}
+	return AvailableLayouts.ContainsByPredicate([LayoutId](const UFloorLayoutData* Layout) { return Layout && Layout->LayoutId == LayoutId; });
+}
+
+TArray<FFloorDataIssueEntry> AFloorStructureManager::ValidateSnapshot(const FFloorZoneSnapshot& Snapshot) const
+{
+	TArray<FFloorDataIssueEntry> Issues;
+	auto Add = [&Issues](EFloorDataIssue Code, FName Subject, FString Message)
+	{
+		FFloorDataIssueEntry& Entry = Issues.AddDefaulted_GetRef();
+		Entry.Code = Code;
+		Entry.Subject = Subject;
+		Entry.Message = MoveTemp(Message);
+	};
+
+	if (Snapshot.ZoneId != ZoneId)
+	{
+		Add(EFloorDataIssue::SaveZoneMismatch, Snapshot.ZoneId, FString::Printf(TEXT("スナップショットの区画 %s はこの区画 %s ではない"), *Snapshot.ZoneId.ToString(), *ZoneId.ToString()));
+		return Issues;
+	}
+
+	// モジュールID（LF-SAV-008: 存在しないモジュールID）
+	for (const TPair<FName, FFloorModuleSnapshot>& Pair : Snapshot.Modules)
+	{
+		if (!Modules.Contains(Pair.Key))
+		{
+			Add(EFloorDataIssue::SaveUnknownModule, Pair.Key, TEXT("区画に存在しないモジュール"));
+		}
+	}
+	for (const TPair<FName, TObjectPtr<AFloorModule>>& Pair : Modules)
+	{
+		if (!Snapshot.Modules.Contains(Pair.Key))
+		{
+			Add(EFloorDataIssue::SaveMissingModule, Pair.Key, TEXT("スナップショットに無いモジュール"));
+		}
+	}
+
+	// Layout ID（LF-TST-015: 古い Layout ID）
+	if (!IsKnownLayoutId(Snapshot.LayoutId))
+	{
+		Add(EFloorDataIssue::SaveUnknownLayout, Snapshot.LayoutId, TEXT("この区画で使えない Layout ID"));
+	}
+
+	// 配置: 固定モジュールは動かない・移動モジュールは許可された位置と向き・セルが重ならない
+	TMap<FIntVector, FName> Occupied;
+	for (const FFloorModulePlacementDesc& Desc : MakePlacementDescs())
+	{
+		const FFloorModuleSnapshot* Saved = Snapshot.Modules.Find(Desc.ModuleId);
+		if (!Saved)
+		{
+			continue;
+		}
+		if (!Desc.bIsMovable)
+		{
+			const FFloorModuleSnapshot* Initial = InitialSnapshot.Modules.Find(Desc.ModuleId);
+			if (Initial && (Initial->Slot != Saved->Slot || Initial->YawSteps != Saved->YawSteps))
+			{
+				Add(EFloorDataIssue::SaveInvalidPlacement, Desc.ModuleId, TEXT("固定モジュールの位置が開始時と違う"));
+			}
+		}
+		else if ((Desc.AllowedSlots.Num() > 0 && !Desc.AllowedSlots.Contains(Saved->Slot)) || !Desc.AllowedYawSteps.Contains(Saved->YawSteps))
+		{
+			Add(EFloorDataIssue::SaveInvalidPlacement, Desc.ModuleId, FString::Printf(TEXT("許可されていない位置/向き %s Yaw=%d"), *Saved->Slot.ToString(), Saved->YawSteps));
+		}
+		for (const FIntVector& Cell : Desc.GetCells(Saved->Slot, Saved->YawSteps))
+		{
+			if (const FName* Other = Occupied.Find(Cell))
+			{
+				Add(EFloorDataIssue::SaveInvalidPlacement, Desc.ModuleId, FString::Printf(TEXT("セル %s が %s と重なる"), *Cell.ToString(), *Other->ToString()));
+			}
+			else
+			{
+				Occupied.Add(Cell, Desc.ModuleId);
+			}
+		}
+	}
+
+	// 固定（LF-SAV-004）
+	for (const FName& Anchored : Snapshot.AnchoredModules)
+	{
+		const AFloorModule* Module = FindModule(Anchored);
+		if (!Module || !Module->bHasAnchorPoint)
+		{
+			Add(EFloorDataIssue::SaveInvalidAnchor, Anchored, TEXT("固定できないモジュール（存在しない・固定ポイントなし）"));
+		}
+	}
+	if (Snapshot.AnchoredModules.Num() > MaxAnchorCount)
+	{
+		Add(EFloorDataIssue::SaveInvalidAnchor, NAME_None, FString::Printf(TEXT("固定数 %d が上限 %d を超える"), Snapshot.AnchoredModules.Num(), MaxAnchorCount));
+	}
+
+	// 電力ノード・扉
+	for (const TPair<FName, bool>& Pair : Snapshot.PowerSwitches)
+	{
+		const UFloorPowerNodeComponent* Node = FindPowerNode(Pair.Key);
+		if (!Node || (Node->NodeType != EFloorPowerNodeType::Source && Node->NodeType != EFloorPowerNodeType::Switch))
+		{
+			Add(EFloorDataIssue::SaveUnknownFacility, Pair.Key, TEXT("存在しない電源/スイッチ"));
+		}
+	}
+	const UEnum* DoorEnum = StaticEnum<EFloorDoorState>();
+	for (const TPair<FName, uint8>& Pair : Snapshot.Doors)
+	{
+		if (!FindDoor(Pair.Key))
+		{
+			Add(EFloorDataIssue::SaveUnknownFacility, Pair.Key, TEXT("存在しない扉"));
+		}
+		else if (!DoorEnum->IsValidEnumValue(Pair.Value))
+		{
+			Add(EFloorDataIssue::SaveUnknownFacility, Pair.Key, FString::Printf(TEXT("扉の状態値 %d が範囲外"), Pair.Value));
+		}
+	}
+	return Issues;
+}
