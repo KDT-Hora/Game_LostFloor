@@ -12,6 +12,7 @@
 #include "GameFramework/Character.h"
 #include "Components/CapsuleComponent.h"
 #include "Structure/FloorOccupancy.h"
+#include "Structure/FloorPuzzleSolver.h"
 #include "Debug/FloorDebug.h"
 #include "EngineUtils.h"
 
@@ -971,4 +972,23 @@ FFloorMapState AFloorStructureManager::GetPreviewMapState(const UFloorLayoutData
 	FFloorZoneSimulator::Simulate(GatherSimInput(&Final), Sim);
 	State.BuildLinks(Sim);
 	return State;
+}
+
+void AFloorStructureManager::FillPuzzleModel(FFloorPuzzleModel& Out) const
+{
+	// 現在の状態を開始状態とする（P3-02。区画の生成直後か初期化直後に呼ぶ）
+	Out.ZoneId = ZoneId;
+	Out.Modules = MakePlacementDescs();
+	Out.StartInput = GatherSimInput(nullptr);
+	Out.Grid = GetGridSpec();
+	Out.Layouts.Reset();
+	for (const UFloorLayoutData* Layout : AvailableLayouts)
+	{
+		if (Layout)
+		{
+			FFloorPuzzleLayout& Entry = Out.Layouts.AddDefaulted_GetRef();
+			Entry.LayoutId = Layout->LayoutId;
+			Entry.Placements = Layout->Placements;
+		}
+	}
 }

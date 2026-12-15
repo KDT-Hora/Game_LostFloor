@@ -256,6 +256,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Structure|Door")
 	AFloorDoor* FindDoor(FName DoorId) const;
 
+	/**
+	 * 解法検証（P3-02, LF-TST-018）の入力のうち、区画の構造データを埋める: モジュールと現在配置、接続口・電力ノード・扉、格子、
+	 * AvailableLayouts。端末・開始/目的モジュールは呼び出し側（FloorPuzzleAudit::BuildModel）が足す。
+	 */
+	void FillPuzzleModel(struct FFloorPuzzleModel& Out) const;
+
 protected:
 	virtual void BeginPlay() override;
 
