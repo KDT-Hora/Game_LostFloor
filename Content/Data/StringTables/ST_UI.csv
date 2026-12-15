@@ -130,3 +130,15 @@ TEST_LiftPower,"昇降区画の電源",
 UI_Saved,"保存しました",LF-SAV-009
 MSG_SaveRejected,"今は保存できません（構造変更中など）",LF-SAV-015
 MSG_LoadRecovered,"セーブデータの一部に不整合があったため、該当区画を開始状態に戻しました",LF-SAV-008
+UI_EventWarning,"構造再編成まで {0} 秒 — {1}",LF-AUT-002 / LF-UI-009
+UI_EventDeferred,"構造再編成を保留中 — {0}（{1}）",LF-AUT-004
+EVT_Reason_None,"",
+EVT_Reason_PlayerOnMovingModule,"移動する区画の中にいます。待避してください",LF-AUT-003
+EVT_Reason_PlayerAtBoundary,"接続口の境界にいます。離れてください",LF-AUT-013
+EVT_Reason_PlayerInUnsafeModule,"切り離される区画にいます。待避してください",LF-AUT-005
+EVT_Reason_AnchorConflict,"固定中のモジュールがあります。固定を解除してください",LF-AUT-011
+EVT_Reason_StructureBusy,"別の構造変更が進行中です",
+EVT_Reason_Invalid,"構造変更の条件が整っていません",
+MSG_DeviceStarted,"起動しました",LF-AUT-001
+MSG_DeviceAlreadyStarted,"起動済みです",
+UI_DeviceStarted,"{0}（起動済み）",

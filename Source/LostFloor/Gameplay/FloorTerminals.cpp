@@ -2,6 +2,7 @@
 
 #include "Gameplay/FloorTerminals.h"
 #include "Save/FloorSaveSubsystem.h"
+#include "Structure/FloorStructureEvent.h"
 #include "Gameplay/FloorText.h"
 #include "Structure/FloorStructureManager.h"
 #include "Structure/FloorLayoutData.h"
@@ -236,4 +237,22 @@ FText AFloorMaintenanceTerminal::Interact(APlayerController* Controller)
 	}
 	K2_OnInteracted(Controller);
 	return FloorText::Get(TEXT("UI_Saved"));
+}
+
+// ---------------------------------------------------------------- 設備の起動盤 (LF-AUT-001)
+
+FText AFloorEventDevice::Interact(APlayerController* Controller)
+{
+	if (!Event || !Event->Trigger())
+	{
+		return FloorText::Get(TEXT("MSG_DeviceAlreadyStarted"));
+	}
+	K2_OnInteracted(Controller);
+	return FloorText::Get(TEXT("MSG_DeviceStarted"));
+}
+
+FText AFloorEventDevice::GetPromptLabel() const
+{
+	const bool bStarted = Event && Event->GetState() != EFloorEventState::Idle;
+	return bStarted ? FText::Format(FloorText::Get(TEXT("UI_DeviceStarted")), DisplayName) : DisplayName;
 }

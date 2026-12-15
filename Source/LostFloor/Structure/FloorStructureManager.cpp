@@ -999,7 +999,8 @@ bool AFloorStructureManager::IsKnownLayoutId(FName LayoutId) const
 	{
 		return true;
 	}
-	return AvailableLayouts.ContainsByPredicate([LayoutId](const UFloorLayoutData* Layout) { return Layout && Layout->LayoutId == LayoutId; });
+	auto Matches = [LayoutId](const UFloorLayoutData* Layout) { return Layout && Layout->LayoutId == LayoutId; };
+	return AvailableLayouts.ContainsByPredicate(Matches) || EventLayouts.ContainsByPredicate(Matches);
 }
 
 TArray<FFloorDataIssueEntry> AFloorStructureManager::ValidateSnapshot(const FFloorZoneSnapshot& Snapshot) const
@@ -1111,4 +1112,30 @@ TArray<FFloorDataIssueEntry> AFloorStructureManager::ValidateSnapshot(const FFlo
 		}
 	}
 	return Issues;
+}
+
+void AFloorStructureManager::RegisterEventLayout(UFloorLayoutData* Layout)
+{
+	if (Layout)
+	{
+		EventLayouts.AddUnique(Layout);
+	}
+}
+
+void AFloorStructureManager::ApplyLayoutToStartState(const UFloorLayoutData* Layout)
+{
+	if (!Layout)
+	{
+		return;
+	}
+	for (const FFloorModulePlacement& Placement : Layout->Placements)
+	{
+		if (FFloorModuleSnapshot* Module = InitialSnapshot.Modules.Find(Placement.ModuleId))
+		{
+			Module->Slot = Placement.TargetSlot;
+			Module->YawSteps = Placement.TargetYawSteps;
+		}
+	}
+	InitialSnapshot.LayoutId = Layout->LayoutId;
+	UE_LOG(LogFloorStructure, Log, TEXT("Zone=%s StartState updated by Layout=%s (Q-31)"), *ZoneId.ToString(), *Layout->LayoutId.ToString());
 }

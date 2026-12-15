@@ -24,6 +24,7 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Save/FloorSaveSubsystem.h"
+#include "Structure/FloorStructureEvent.h"
 #include "Styling/CoreStyle.h"
 
 namespace
@@ -152,6 +153,19 @@ namespace
 				.Visibility(Visible([](const UFloorInteractionComponent& C) { return !C.GetPromptText().IsEmpty(); }))
 				[
 					SNew(STextBlock).Font(Font(18)).Text(TextOf(&UFloorInteractionComponent::GetPromptText))
+				]
+			]
+			// 自動構造変更の予兆・延期（LF-AUT-002 / 004, LF-UI-009）
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0.f, 96.f)
+			[
+				SNew(SBorder).BorderImage(Panel).BorderBackgroundColor(FLinearColor(0.55f, 0.3f, 0.f, 0.85f)).Padding(16.f, 8.f)
+				.Visibility(Visible([](const UFloorInteractionComponent& C) { return AFloorStructureEvent::FindDisplayed(C.GetWorld()) != nullptr; }))
+				[
+					SNew(STextBlock).Font(Font(18)).Text(TAttribute<FText>::CreateLambda([Weak]()
+					{
+						const AFloorStructureEvent* Event = Weak.IsValid() ? AFloorStructureEvent::FindDisplayed(Weak->GetWorld()) : nullptr;
+						return Event ? Event->GetHudText() : FText::GetEmpty();
+					}))
 				]
 			]
 			// 保存通知（LF-SAV-009: 小さく右上に 2 秒）

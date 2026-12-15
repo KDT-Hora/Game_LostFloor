@@ -3,6 +3,7 @@
 
 #include "Save/FloorSaveSubsystem.h"
 #include "Structure/FloorStructureManager.h"
+#include "Structure/FloorStructureEvent.h"
 #include "Gameplay/FloorRespawnComponent.h"
 #include "Gameplay/FloorExplorationSubsystem.h"
 #include "Gameplay/FloorInteractionComponent.h"
@@ -306,6 +307,13 @@ bool UFloorSaveSubsystem::ApplySaveGame(const ULostFloorSaveGame* Save, FFloorLo
 	if (!Save || !World)
 	{
 		return false;
+	}
+
+	// 発生履歴を先に戻し、完了済みイベントの Layout を区画の開始状態に含める（LF-SAV-005 / Q-31）
+	Progress = Save->Progress;
+	for (TActorIterator<AFloorStructureEvent> It(World); It; ++It)
+	{
+		It->SyncFromHistory();
 	}
 
 	// 区画ごとの検証（LF-SAV-008）。不整合のある区画とセーブに無い区画は開始状態にする
