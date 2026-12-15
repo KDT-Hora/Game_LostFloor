@@ -25,7 +25,7 @@ namespace FloorZoneGateTest
 		return Manager;
 	}
 
-	const FFloorConnectorStatus* FindStatus(const TArray<FFloorConnectorStatus>& Statuses, FName Module, FName Connector)
+	const FFloorConnectorStatus* FindGateStatus(const TArray<FFloorConnectorStatus>& Statuses, FName Module, FName Connector)
 	{
 		return Statuses.FindByPredicate([&](const FFloorConnectorStatus& S) { return S.ModuleId == Module && S.ConnectorId == Connector; });
 	}
@@ -85,8 +85,8 @@ void FFloorZoneGateSpec::Define()
 	It(TEXT("GateIsReportedAsZoneExit"), [this]()
 	{
 		const TArray<FFloorConnectorStatus> Statuses = ManagerX->GetConnectorStatuses();
-		const FFloorConnectorStatus* Gate = FindStatus(Statuses, TEXT("TGX_HALL"), TEXT("E"));
-		const FFloorConnectorStatus* Dead = FindStatus(Statuses, TEXT("TGX_HALL"), TEXT("N"));
+		const FFloorConnectorStatus* Gate = FindGateStatus(Statuses, TEXT("TGX_HALL"), TEXT("E"));
+		const FFloorConnectorStatus* Dead = FindGateStatus(Statuses, TEXT("TGX_HALL"), TEXT("N"));
 		if (TestNotNull(TEXT("gate status"), Gate) && TestNotNull(TEXT("dead end status"), Dead))
 		{
 			TestEqual(TEXT("gate"), Gate->State, EFloorLinkState::ZoneGate);
