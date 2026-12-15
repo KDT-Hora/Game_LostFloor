@@ -13,6 +13,34 @@ namespace
 	constexpr float WallThickness = 30.f;
 	constexpr float WallHeight = 400.f;
 	constexpr float SlabThickness = 50.f;
+
+	/** 矩形の集まりから Hole を除いた残り（床に階段の穴を空ける, K-10）。細すぎる切れ端は捨てる */
+	TArray<FBox2D> SubtractRect(const TArray<FBox2D>& Pieces, const FBox2D& Hole)
+	{
+		TArray<FBox2D> Out;
+		auto Keep = [&Out](const FVector2D& Min, const FVector2D& Max)
+		{
+			if (Max.X - Min.X > 1.f && Max.Y - Min.Y > 1.f)
+			{
+				Out.Add(FBox2D(Min, Max));
+			}
+		};
+		for (const FBox2D& R : Pieces)
+		{
+			if (!R.Intersect(Hole))
+			{
+				Out.Add(R);
+				continue;
+			}
+			const FVector2D HMin(FMath::Max(R.Min.X, Hole.Min.X), FMath::Max(R.Min.Y, Hole.Min.Y));
+			const FVector2D HMax(FMath::Min(R.Max.X, Hole.Max.X), FMath::Min(R.Max.Y, Hole.Max.Y));
+			Keep(R.Min, FVector2D(HMin.X, R.Max.Y));                       // 左
+			Keep(FVector2D(HMax.X, R.Min.Y), R.Max);                       // 右
+			Keep(FVector2D(HMin.X, R.Min.Y), FVector2D(HMax.X, HMin.Y));   // 下
+			Keep(FVector2D(HMin.X, HMax.Y), FVector2D(HMax.X, R.Max.Y));   // 上
+		}
+		return Out;
+	}
 }
 
 AFloorModule::AFloorModule()
@@ -34,6 +62,9 @@ AFloorModule::AFloorModule()
 		return Ism;
 	};
 	BlockoutFloor = MakeIsm(TEXT("BlockoutFloor"));
+	BlockoutFloor->SetVisibility(false); // 床の当たり判定だけ（見た目は BlockoutFloorVisual, K-07）
+	BlockoutFloorVisual = MakeIsm(TEXT("BlockoutFloorVisual"));
+	BlockoutFloorVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	BlockoutWalls = MakeIsm(TEXT("BlockoutWalls"));
 	BlockoutWalls->SetVisibility(false); // 壁の当たり判定だけ（見た目は BlockoutWallVisual）
 	BlockoutWallVisual = MakeIsm(TEXT("BlockoutWallVisual"));
@@ -41,6 +72,7 @@ AFloorModule::AFloorModule()
 	if (Cube.Succeeded())
 	{
 		BlockoutFloor->SetStaticMesh(Cube.Object);
+		BlockoutFloorVisual->SetStaticMesh(Cube.Object);
 		BlockoutWalls->SetStaticMesh(Cube.Object);
 		BlockoutWallVisual->SetStaticMesh(Cube.Object);
 	}
@@ -85,6 +117,10 @@ void AFloorModule::OnConstruction(const FTransform& Transform)
 void AFloorModule::RebuildBlockout()
 {
 	BlockoutFloor->ClearInstances();
+	BlockoutFloorVisual->ClearInstances();
+	FloorTransforms.Reset();
+	HiddenFloors.Reset();
+	HiddenWalls.Reset();
 	BlockoutWalls->ClearInstances();
 	BlockoutWallVisual->ClearInstances();
 	WallTransforms.Reset();
@@ -96,10 +132,13 @@ void AFloorModule::RebuildBlockout()
 
 	const float Slot = 400.f;
 	const float Pitch = 450.f;
-	auto AddBox = [](UInstancedStaticMeshComponent* Ism, const FVector& Center, const FVector& Size)
+	// 床・段は当たり判定用と見た目用の両方に同じ配置で入れる（Cube は 100cm 角・中心原点）
+	auto AddFloor = [this](const FVector& Center, const FVector& Size)
 	{
-		// Cube は 100cm 角・中心原点
-		Ism->AddInstance(FTransform(FQuat::Identity, Center, Size / 100.f));
+		const FTransform T(FQuat::Identity, Center, Size / 100.f);
+		BlockoutFloor->AddInstance(T);
+		BlockoutFloorVisual->AddInstance(T);
+		FloorTransforms.Add(T);
 	};
 
 	// 壁は当たり判定用と見た目用の両方に同じ配置で入れる
@@ -122,10 +161,25 @@ void AFloorModule::RebuildBlockout()
 	for (const FIntVector& Cell : FootprintCells)
 	{
 		const FVector Center(Cell.X * Slot, Cell.Y * Slot, Cell.Z * Pitch);
-		AddBox(BlockoutFloor, Center - FVector(0, 0, SlabThickness * 0.5f), FVector(Slot, Slot, SlabThickness));
+		// 床。上る階段の範囲には穴を空ける（K-10）
+		TArray<FBox2D> Pieces = { FBox2D(FVector2D(Center.X - Slot * 0.5f, Center.Y - Slot * 0.5f), FVector2D(Center.X + Slot * 0.5f, Center.Y + Slot * 0.5f)) };
+		for (const FFloorStairDesc& Stair : Stairs)
+		{
+			const float Above = Center.Z - Stair.Start.Z;
+			if (Above > 1.f && Above <= Stair.GetRise() + 1.f)
+			{
+				Pieces = SubtractRect(Pieces, Stair.GetFootprint());
+			}
+		}
+		for (const FBox2D& Piece : Pieces)
+		{
+			const FVector2D PieceCenter = Piece.GetCenter();
+			const FVector2D PieceSize = Piece.GetSize();
+			AddFloor(FVector(PieceCenter.X, PieceCenter.Y, Center.Z - SlabThickness * 0.5f), FVector(PieceSize.X, PieceSize.Y, SlabThickness));
+		}
 		if (bGenerateCeiling)
 		{
-			AddBox(BlockoutFloor, Center + FVector(0, 0, WallHeight + 10.f), FVector(Slot, Slot, 20.f));
+			AddFloor(Center + FVector(0, 0, WallHeight + 10.f), FVector(Slot, Slot, 20.f));
 		}
 
 		for (const FIntVector& Dir : Directions)
@@ -159,13 +213,29 @@ void AFloorModule::RebuildBlockout()
 		}
 	}
 
+	// 階段: 30cm 以下の段を積む（キャラクターの段差の上限 45cm 以内で歩いて上れる, K-10）
+	for (const FFloorStairDesc& Stair : Stairs)
+	{
+		const int32 Steps = FMath::Max(1, FMath::CeilToInt(Stair.GetRise() / 30.f - KINDA_SMALL_NUMBER));
+		const float StepRise = Stair.GetRise() / Steps;
+		const float Tread = Stair.Length / Steps;
+		const FVector Forward = FRotator(0.f, Stair.DirectionYawSteps * 90.f, 0.f).Vector().GetSafeNormal2D();
+		const bool bAlongX = FMath::Abs(Forward.X) > 0.5f;
+		for (int32 Step = 0; Step < Steps; ++Step)
+		{
+			const float Height = StepRise * (Step + 1);
+			const FVector StepCenter = Stair.Start + Forward * (Tread * (Step + 0.5f)) + FVector(0.f, 0.f, Height * 0.5f);
+			AddFloor(StepCenter, bAlongX ? FVector(Tread, Stair.Width, Height) : FVector(Stair.Width, Tread, Height));
+		}
+	}
+
 	const FLinearColor WallColor = BlockoutColor.A > 0.f ? BlockoutColor
 		: (bIsMovable ? FLinearColor(0.18f, 0.32f, 0.55f) : FLinearColor(0.35f, 0.35f, 0.38f));
 	if (UMaterialInstanceDynamic* Mid = BlockoutWallVisual->CreateDynamicMaterialInstance(0))
 	{
 		Mid->SetVectorParameterValue(TEXT("Color"), WallColor);
 	}
-	if (UMaterialInstanceDynamic* Mid = BlockoutFloor->CreateDynamicMaterialInstance(0))
+	if (UMaterialInstanceDynamic* Mid = BlockoutFloorVisual->CreateDynamicMaterialInstance(0))
 	{
 		Mid->SetVectorParameterValue(TEXT("Color"), WallColor * 0.6f + FLinearColor(0.1f, 0.1f, 0.1f, 1.f));
 	}
@@ -223,22 +293,16 @@ namespace
 int32 AFloorModule::UpdateCutaway(const FVector& WorldStart, const FVector& WorldEnd)
 {
 	const TSet<int32> Wanted(FindWallsCrossing(WorldStart, WorldEnd));
-	bool bChanged = false;
-	for (const int32 Index : CutWalls.Difference(Wanted))
+	const TSet<int32> Changed = CutWalls.Union(Wanted).Difference(CutWalls.Intersect(Wanted));
+	CutWalls = Wanted;
+	for (const int32 Index : Changed)
 	{
-		BlockoutWallVisual->UpdateInstanceTransform(Index, WallTransforms[Index], false, false, true);
-		bChanged = true;
+		BlockoutWallVisual->UpdateInstanceTransform(Index, GetWallVisualTransform(Index), false, false, true);
 	}
-	for (const int32 Index : Wanted.Difference(CutWalls))
-	{
-		BlockoutWallVisual->UpdateInstanceTransform(Index, MakeCutTransform(WallTransforms[Index], CutawayHeight), false, false, true);
-		bChanged = true;
-	}
-	if (bChanged)
+	if (Changed.Num() > 0)
 	{
 		BlockoutWallVisual->MarkRenderStateDirty();
 	}
-	CutWalls = Wanted;
 	return CutWalls.Num();
 }
 
@@ -254,4 +318,118 @@ float AFloorModule::GetVisibleWallHeight(int32 Index) const
 {
 	FTransform T;
 	return BlockoutWallVisual->GetInstanceTransform(Index, T, false) ? T.GetScale3D().Z * 100.f : 0.f;
+}
+
+FTransform AFloorModule::GetWallVisualTransform(int32 Index) const
+{
+	const FTransform& Original = WallTransforms[Index];
+	if (HiddenWalls.Contains(Index))
+	{
+		FTransform Hidden = Original;
+		Hidden.SetScale3D(FVector::ZeroVector);
+		return Hidden;
+	}
+	return CutWalls.Contains(Index) ? MakeCutTransform(Original, CutawayHeight) : Original;
+}
+
+int32 AFloorModule::UpdateUpperLevelCut(float WorldFootZ, float Margin)
+{
+	const float Limit = WorldFootZ + Margin - GetActorLocation().Z; // ローカル Z（モジュールは Yaw のみ回る）
+	auto IsAbove = [Limit](const FTransform& T) { return T.GetLocation().Z - T.GetScale3D().Z * 50.f > Limit; };
+
+	bool bFloorChanged = false;
+	for (int32 Index = 0; Index < FloorTransforms.Num(); ++Index)
+	{
+		const bool bHide = IsAbove(FloorTransforms[Index]);
+		if (bHide == HiddenFloors.Contains(Index))
+		{
+			continue;
+		}
+		FTransform T = FloorTransforms[Index];
+		if (bHide)
+		{
+			HiddenFloors.Add(Index);
+			T.SetScale3D(FVector::ZeroVector);
+		}
+		else
+		{
+			HiddenFloors.Remove(Index);
+		}
+		BlockoutFloorVisual->UpdateInstanceTransform(Index, T, false, false, true);
+		bFloorChanged = true;
+	}
+	if (bFloorChanged)
+	{
+		BlockoutFloorVisual->MarkRenderStateDirty();
+	}
+
+	bool bWallChanged = false;
+	for (int32 Index = 0; Index < WallTransforms.Num(); ++Index)
+	{
+		const bool bHide = IsAbove(WallTransforms[Index]);
+		if (bHide == HiddenWalls.Contains(Index))
+		{
+			continue;
+		}
+		if (bHide)
+		{
+			HiddenWalls.Add(Index);
+		}
+		else
+		{
+			HiddenWalls.Remove(Index);
+		}
+		BlockoutWallVisual->UpdateInstanceTransform(Index, GetWallVisualTransform(Index), false, false, true);
+		bWallChanged = true;
+	}
+	if (bWallChanged)
+	{
+		BlockoutWallVisual->MarkRenderStateDirty();
+	}
+
+	// 上の階に取り付けた設備（扉・端末など）も隠す。自分で隠したものだけを戻す
+	TArray<AActor*> Attached;
+	GetAttachedActors(Attached, true, true);
+	const float WorldLimit = WorldFootZ + Margin;
+	for (AActor* Actor : Attached)
+	{
+		const bool bHide = Actor->GetActorLocation().Z > WorldLimit;
+		const int32 Found = HiddenAttached.IndexOfByKey(Actor);
+		if (bHide && Found == INDEX_NONE && !Actor->IsHidden())
+		{
+			Actor->SetActorHiddenInGame(true);
+			HiddenAttached.Add(Actor);
+		}
+		else if (!bHide && Found != INDEX_NONE)
+		{
+			Actor->SetActorHiddenInGame(false);
+			HiddenAttached.RemoveAt(Found);
+		}
+	}
+	return HiddenFloors.Num() + HiddenWalls.Num();
+}
+
+void AFloorModule::ClearUpperLevelCut()
+{
+	UpdateUpperLevelCut(TNumericLimits<float>::Max() * 0.5f, 0.f);
+}
+
+bool AFloorModule::IsFloorPieceVisible(int32 Index) const
+{
+	FTransform T;
+	return BlockoutFloorVisual->GetInstanceTransform(Index, T, false) && !T.GetScale3D().IsNearlyZero();
+}
+
+FBox2D FFloorStairDesc::GetFootprint() const
+{
+	const FVector Forward = FRotator(0.f, DirectionYawSteps * 90.f, 0.f).Vector().GetSafeNormal2D();
+	const FVector Side(-Forward.Y, Forward.X, 0.f);
+	const FVector A = Start + Side * (Width * 0.5f);
+	const FVector B = Start - Side * (Width * 0.5f) + Forward * Length;
+	return FBox2D(FVector2D(FMath::Min(A.X, B.X), FMath::Min(A.Y, B.Y)), FVector2D(FMath::Max(A.X, B.X), FMath::Max(A.Y, B.Y)));
+}
+
+float FFloorStairDesc::GetRise() const
+{
+	return Levels * 450.f; // 垂直ピッチ（決定書 §6。ブロックアウトと同じ値）
 }

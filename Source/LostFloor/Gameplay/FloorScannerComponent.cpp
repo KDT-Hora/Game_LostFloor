@@ -1,6 +1,7 @@
 // LOST FLOOR - 構造解析装置（スキャン）と進入判定
 
 #include "Gameplay/FloorScannerComponent.h"
+#include "Gameplay/FloorScreenFlowComponent.h"
 #include "Gameplay/FloorExplorationSubsystem.h"
 #include "Gameplay/FloorPlayerMovementComponent.h"
 #include "Gameplay/FloorText.h"
@@ -88,7 +89,7 @@ void UFloorScannerComponent::UpdateEntered()
 
 bool UFloorScannerComponent::StartScan()
 {
-	if (IsScanning())
+	if (IsScanning() || UFloorScreenFlowComponent::IsGameplayInputBlocked(Cast<AController>(GetOwner())))
 	{
 		return false;
 	}

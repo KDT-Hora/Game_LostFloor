@@ -11,6 +11,36 @@
 class UFloorConnectorComponent;
 class UInstancedStaticMeshComponent;
 
+/** モジュール内の階段（階層移動, K-10 / LF-PLY-006 の整備用足場）。ブロックアウトで段を作り、上の階の床に穴を空ける */
+USTRUCT(BlueprintType)
+struct LOSTFLOOR_API FFloorStairDesc
+{
+	GENERATED_BODY()
+
+	/** 下端の中心（モジュールのローカル cm。Z は下の階の床面） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stair")
+	FVector Start = FVector::ZeroVector;
+
+	/** 上る向き（ローカル, 90 度単位 0=+X 1=+Y 2=-X 3=-Y） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stair", meta = (ClampMin = "0", ClampMax = "3"))
+	int32 DirectionYawSteps = 0;
+
+	/** 水平の長さ cm（1 階層 450cm を 30cm の段で上る） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stair", meta = (ClampMin = "100"))
+	float Length = 780.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stair", meta = (ClampMin = "60"))
+	float Width = 170.f;
+
+	/** 上る階層数 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stair", meta = (ClampMin = "1"))
+	int32 Levels = 1;
+
+	/** 平面の範囲（ローカル, Min/Max の XY）と上端の高さ */
+	FBox2D GetFootprint() const;
+	float GetRise() const;
+};
+
 /**
  * 施設を構成する部屋・通路の基本単位。種別は固定/移動の2種類のみ (GR-03 / LF-MOD-002)。
  * Transformの書き換えは AFloorStructureManager のみが行う (LF-TEC-002)。
@@ -79,6 +109,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module|Blockout", meta = (EditCondition = "bGenerateBlockout"))
 	FLinearColor BlockoutColor = FLinearColor(0.f, 0.f, 0.f, 0.f);
 
+	/** 階段（K-10）。上る先の階の床には、階段の範囲に穴を空ける */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module|Blockout", meta = (EditCondition = "bGenerateBlockout"))
+	TArray<FFloorStairDesc> Stairs;
+
 	/** カメラ遮蔽時に壁を切り欠く高さ cm（LF-PLY-001, 05 Q-24） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Module|Blockout", meta = (EditCondition = "bGenerateBlockout", ClampMin = "0"))
 	float CutawayHeight = 60.f;
@@ -91,6 +125,21 @@ public:
 
 	/** 切り欠きを全て戻す */
 	void ClearCutaway();
+
+	/**
+	 * プレイヤーより上の階を隠す（K-07: 上の階の床・壁がカメラに映らないように）。見た目だけで、当たり判定は変えない。
+	 * 下端が WorldFootZ + Margin より上にある床・壁と、その高さに取り付けた Actor を隠す。隠した床・壁の数を返す
+	 */
+	int32 UpdateUpperLevelCut(float WorldFootZ, float Margin);
+
+	/** 上の階の非表示を全て戻す */
+	void ClearUpperLevelCut();
+
+	int32 GetHiddenFloorCount() const { return HiddenFloors.Num(); }
+	int32 GetHiddenWallCount() const { return HiddenWalls.Num(); }
+	int32 GetFloorPieceCount() const { return FloorTransforms.Num(); }
+	/** 床の見た目のインスタンス（テスト用: 0 なら隠れている） */
+	bool IsFloorPieceVisible(int32 Index) const;
 
 	/** 切り欠き中の壁インスタンス */
 	const TSet<int32>& GetCutawayWalls() const { return CutWalls; }
@@ -147,6 +196,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Module|Blockout")
 	TObjectPtr<UInstancedStaticMeshComponent> BlockoutWalls;
 
+	/** 床・段の見た目（当たり判定なし）。上の階を隠すときはこちらだけを消す（K-07） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Module|Blockout")
+	TObjectPtr<UInstancedStaticMeshComponent> BlockoutFloorVisual;
+
 	/** 壁の見た目（当たり判定なし）。カメラ遮蔽時はこちらだけを切り欠く */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Module|Blockout")
 	TObjectPtr<UInstancedStaticMeshComponent> BlockoutWallVisual;
@@ -155,6 +208,15 @@ protected:
 	TArray<FTransform> WallTransforms;
 
 	TSet<int32> CutWalls;
+
+	/** 床・段インスタンスの元の配置（ローカル） */
+	TArray<FTransform> FloorTransforms;
+	TSet<int32> HiddenFloors;
+	TSet<int32> HiddenWalls;
+	TArray<TWeakObjectPtr<AActor>> HiddenAttached;
+
+	/** 壁の見た目の今あるべき配置（上の階で隠す > 切り欠き > 元のまま） */
+	FTransform GetWallVisualTransform(int32 Index) const;
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Module")
 	EFloorModuleState ModuleState = EFloorModuleState::Normal;

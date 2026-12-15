@@ -11,6 +11,7 @@
 #include "UObject/Package.h"
 #include "Structure/FloorStructureManager.h"
 #include "Structure/FloorModule.h"
+#include "Structure/FloorConnectorComponent.h"
 #include "Gameplay/FloorTerminals.h"
 #include "Gameplay/FloorCheckpoint.h"
 #include "Facility/FloorDoor.h"
@@ -172,7 +173,7 @@ void FFloorTestMapsSpec::Define()
 		{
 			return;
 		}
-		CheckZone(Map, 6, 2, true);
+		CheckZone(Map, 7, 2, true); // P3-09 で階段室 TMAP_STAIR を追加（K-10）
 		TestEqual(TEXT("doors"), Map.Count<AFloorDoor>(), 2);
 		TestEqual(TEXT("checkpoints"), Map.Count<AFloorCheckpoint>(), 1);
 		TSet<int32> Floors;
@@ -183,6 +184,26 @@ void FFloorTestMapsSpec::Define()
 			WithPurpose += It->Purpose.IsEmpty() ? 0 : 1;
 		}
 		TestEqual(TEXT("two floors"), Floors.Num(), 2);
-		TestEqual(TEXT("every module has a purpose (LF-SCN-003)"), WithPurpose, 6);
+		TestEqual(TEXT("every module has a purpose (LF-SCN-003)"), WithPurpose, 7);
+		// K-10: 1F の HUB.N ⇄ 階段室 S、階段室 2F の S2 ⇄ UPPER.N が同じ位置で向かい合う（歩いて 2F へ行ける）
+		auto ConnectorLocation = [&Map](const TCHAR* ModuleId, const TCHAR* ConnectorId)
+		{
+			for (TActorIterator<AFloorModule> It(Map.World); It; ++It)
+			{
+				if (It->ModuleId == ModuleId)
+				{
+					for (const UFloorConnectorComponent* Connector : It->GetConnectors())
+					{
+						if (Connector->ConnectorId == ConnectorId)
+						{
+							return Connector->GetComponentLocation();
+						}
+					}
+				}
+			}
+			return FVector(1.e6f);
+		};
+		TestTrue(TEXT("HUB.N meets STAIR.S"), ConnectorLocation(TEXT("TMAP_HUB"), TEXT("N")).Equals(ConnectorLocation(TEXT("TMAP_STAIR"), TEXT("S")), 1.f));
+		TestTrue(TEXT("STAIR.S2 meets UPPER.N"), ConnectorLocation(TEXT("TMAP_STAIR"), TEXT("S2")).Equals(ConnectorLocation(TEXT("TMAP_UPPER"), TEXT("N")), 1.f));
 	});
 }

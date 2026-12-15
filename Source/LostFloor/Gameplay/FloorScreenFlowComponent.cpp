@@ -892,3 +892,19 @@ void UFloorScreenFlowComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	}
 	UpdateGuides(DeltaTime);
 }
+
+bool UFloorScreenFlowComponent::IsGameplayInputBlocked(const AController* Controller)
+{
+	if (!Controller)
+	{
+		return false;
+	}
+	if (const UWorld* World = Controller->GetWorld(); World && World->IsPaused())
+	{
+		return true;
+	}
+	const UFloorScreenFlowComponent* Flow = Controller->FindComponentByClass<UFloorScreenFlowComponent>();
+	const UFloorMapComponent* Map = Controller->FindComponentByClass<UFloorMapComponent>();
+	const UFloorInteractionComponent* Interaction = Controller->FindComponentByClass<UFloorInteractionComponent>();
+	return (Flow && Flow->GetScreen() != EFloorScreen::None) || (Map && Map->IsMapOpen()) || (Interaction && Interaction->IsMenuOpen());
+}

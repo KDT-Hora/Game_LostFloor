@@ -110,6 +110,12 @@ public:
 	bool HasPauseReason(FName Reason) const { return PauseReasons.Contains(Reason); }
 	bool IsWorldPaused() const;
 
+	/**
+	 * ゲームの操作（ジャンプ・スキャン等）を止めるか（K-09）: 画面（タイトル・ポーズ等）・構造マップ・端末メニューのどれかが開いている、
+	 * または世界が止まっている。移動・視点は各画面が SetIgnoreMoveInput / 停止で止める
+	 */
+	static bool IsGameplayInputBlocked(const AController* Controller);
+
 	// ---- 画面
 
 	UFUNCTION(BlueprintPure, Category = "Screen")
