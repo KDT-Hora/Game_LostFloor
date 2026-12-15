@@ -129,3 +129,4 @@ LAYOUT_TMAP_Up,"昇降区画を 2F へ",
 TEST_LiftPower,"昇降区画の電源",
 UI_Saved,"保存しました",LF-SAV-009
 MSG_SaveRejected,"今は保存できません（構造変更中など）",LF-SAV-015
+MSG_LoadRecovered,"セーブデータの一部に不整合があったため、該当区画を開始状態に戻しました",LF-SAV-008
